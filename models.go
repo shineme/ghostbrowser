@@ -161,7 +161,7 @@ type Profile struct {
 	// 同步内容 override (syncscope.go): "" = 跟随全局 | lite | standard | full.
 	SyncContent string `json:"syncContent,omitempty"`
 	// 代理商账号 (Gateway.tsx): saved sub-account + default choices per
-	// provider ("711", "cli"), so new environments only pick a country.
+	// provider ("711", "cli", "zoo"), so new environments only pick a country.
 	Gateways map[string]GatewayAccount `json:"gateways,omitempty"`
 }
 

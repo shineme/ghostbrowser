@@ -11,6 +11,7 @@ import (
 //
 //	711Proxy  user-zone-custom-region-US-st-California-session-12345678-sessTime-30
 //	Cliproxy  user-region-US-st-Louisiana-sid-e6CXdJDm-t-15
+//	ZooProxy  user-region-US-st-california-sid-nKYCezDN-t-10 (region-Rand = global)
 //
 // The same session value keeps the same exit IP; a new one gets a new IP. So
 // for these proxies "change IP" needs no provider URL: roll the session value.

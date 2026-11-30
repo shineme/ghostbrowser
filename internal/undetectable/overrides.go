@@ -31,6 +31,46 @@ type Overrider struct {
 	mu   sync.Mutex
 	done map[string]bool
 	log  []string
+	b    *CDP
+	// set by Retarget when the proxy exit moves while the browser runs
+	tz  string
+	geo []float64 // lat, lon, accuracy
+}
+
+// Retarget switches the timezone and/or geolocation of every open page and
+// of pages opened later (the exit IP moved to another region).
+func (o *Overrider) Retarget(tz string, lat, lon, acc float64, geo bool) {
+	o.mu.Lock()
+	if tz != "" {
+		o.tz = tz
+	}
+	if geo && (lat != 0 || lon != 0) {
+		o.geo = []float64{lat, lon, acc}
+	}
+	b := o.b
+	var ids []string
+	for id := range o.done {
+		ids = append(ids, id)
+	}
+	o.mu.Unlock()
+	if b == nil {
+		return
+	}
+	for _, id := range ids {
+		o.applyRegion(b, id)
+	}
+}
+
+func (o *Overrider) applyRegion(c *CDP, session string) {
+	o.mu.Lock()
+	tz, geo := o.tz, append([]float64(nil), o.geo...)
+	o.mu.Unlock()
+	if tz != "" {
+		_ = c.CallSession(session, "Emulation.setTimezoneOverride", map[string]any{"timezoneId": tz}, nil)
+	}
+	if len(geo) == 3 {
+		_ = c.CallSession(session, "Emulation.setGeolocationOverride", map[string]any{"latitude": geo[0], "longitude": geo[1], "accuracy": geo[2]}, nil)
+	}
 }
 
 func NewOverrider(cfg *Config) *Overrider {
@@ -139,6 +179,7 @@ func (o *Overrider) ApplySession(c *CDP, session string) error {
 			o.note("Emulation.setLocaleOverride")
 		}
 	}
+	o.applyRegion(c, session)
 	return nil
 }
 
@@ -153,6 +194,19 @@ func (o *Overrider) Start(port int) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
+	o.mu.Lock()
+	o.b = b
+	o.mu.Unlock()
+	b.On("Target.detachedFromTarget", func(m cdpMessage) {
+		var p struct {
+			SessionID string `json:"sessionId"`
+		}
+		if json.Unmarshal(m.Params, &p) == nil && p.SessionID != "" {
+			o.mu.Lock()
+			delete(o.done, p.SessionID)
+			o.mu.Unlock()
+		}
+	})
 	b.On("Target.attachedToTarget", func(m cdpMessage) {
 		var p struct {
 			SessionID  string `json:"sessionId"`

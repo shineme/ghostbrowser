@@ -204,6 +204,12 @@ func (a *App) CreateNativeProfile(sourceID, name string) (Profile, error) {
 var uaChromeVersion = regexp.MustCompile(`Chrome/(\d+\.\d+\.\d+\.\d+)`)
 
 func (s *Store) nativeSpec(p *Profile, st Settings) (*undetectable.Spec, error) {
+	spec, _, _, err := s.nativeSpecX(p, st)
+	return spec, err
+}
+
+// nativeSpecX also returns the launch proxy and the matched fingerprint.
+func (s *Store) nativeSpecX(p *Profile, st Settings) (*undetectable.Spec, *Proxy, Fingerprint, error) {
 	// The kit may have been installed after these paths were saved, so prefer
 	// whatever is actually on disk now.
 	if !fileExists(st.KernelPath) || !fileExists(filepath.Join(st.UndetectableKit, "fingerprints", "library.json")) {
@@ -211,35 +217,35 @@ func (s *Store) nativeSpec(p *Profile, st Settings) (*undetectable.Spec, error) 
 	}
 	kit, err := kitPath(st)
 	if err != nil {
-		return nil, err
+		return nil, nil, Fingerprint{}, err
 	}
 	n := p.Native
 	if n == nil {
 		n, _, err = s.nativePreset("")
 		if err != nil {
-			return nil, err
+			return nil, nil, Fingerprint{}, err
 		}
 	}
 	n = copyNative(n)
 	file, ok := templates[n.TemplateKey]
 	if !ok {
-		return nil, fmt.Errorf("未知模板 %q", n.TemplateKey)
+		return nil, nil, Fingerprint{}, fmt.Errorf("未知模板 %q", n.TemplateKey)
 	}
 	px, err := s.launchProxy(p) // core nodes: local mihomo listener
 	if err != nil {
-		return nil, err
+		return nil, nil, Fingerprint{}, err
 	}
 	fp, err := s.matchFP(p.Fingerprint, px)
 	if err != nil {
-		return nil, err
+		return nil, nil, Fingerprint{}, err
 	}
 	if fp.OS != "windows" {
-		return nil, fmt.Errorf("当前本地原生模板只验证过 Windows，请使用 Windows 配置")
+		return nil, nil, Fingerprint{}, fmt.Errorf("当前本地原生模板只验证过 Windows，请使用 Windows 配置")
 	}
 	s.noteFpExpect(p, fp, "")
 	version := uaChromeVersion.FindStringSubmatch(fp.UserAgent)
 	if len(version) < 2 {
-		return nil, fmt.Errorf("User-Agent 必须包含完整 Chrome 版本号，如 153.0.8010.36")
+		return nil, nil, Fingerprint{}, fmt.Errorf("User-Agent 必须包含完整 Chrome 版本号，如 153.0.8010.36")
 	}
 	full := version[1]
 	n.Data["UA"], n.Data["broVers"], n.Data["osVers"] = fp.UserAgent, full, fp.OSVersion
@@ -250,17 +256,17 @@ func (s *Store) nativeSpec(p *Profile, st Settings) (*undetectable.Spec, error) 
 	if str, ok := ai.(string); ok {
 		var decoded map[string]any
 		if json.Unmarshal([]byte(str), &decoded) != nil {
-			return nil, fmt.Errorf("additional_info 必须是 JSON 对象或合法 JSON 字符串")
+			return nil, nil, Fingerprint{}, fmt.Errorf("additional_info 必须是 JSON 对象或合法 JSON 字符串")
 		}
 		ai = decoded
 	}
 	info, ok := ai.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("additional_info 缺失")
+		return nil, nil, Fingerprint{}, fmt.Errorf("additional_info 缺失")
 	}
 	uad, ok := info["userAgentDataObj"].(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("userAgentDataObj 缺失")
+		return nil, nil, Fingerprint{}, fmt.Errorf("userAgentDataObj 缺失")
 	}
 	uad["uaFullVersion"] = full
 	major := strings.Split(full, ".")[0]
@@ -280,7 +286,7 @@ func (s *Store) nativeSpec(p *Profile, st Settings) (*undetectable.Spec, error) 
 	n.ConfigMeta["additional_info"] = info
 	root, err := filepath.Abs(st.ProfilesDir)
 	if err != nil {
-		return nil, err
+		return nil, nil, Fingerprint{}, err
 	}
 	chrome := st.KernelPath
 	if chrome == "" {
@@ -303,11 +309,11 @@ func (s *Store) nativeSpec(p *Profile, st Settings) (*undetectable.Spec, error) 
 		b, _ := json.Marshal(px.IP)
 		spec.Data["publicRTC"] = b
 	}
-	return spec, spec.Validate()
+	return spec, px, fp, spec.Validate()
 }
 
 func (s *Store) launchUndetectable(p *Profile, st Settings) (*RunState, error) {
-	spec, err := s.nativeSpec(p, st)
+	spec, px, fp, err := s.nativeSpecX(p, st)
 	if err != nil {
 		if !envReady() {
 			return nil, launchHint(err)
@@ -316,6 +322,13 @@ func (s *Store) launchUndetectable(p *Profile, st Settings) (*RunState, error) {
 	}
 	// Extension Center folders: added at launch only, never stored in the spec export.
 	spec.ExtraArgs = withExtensionArgs(append([]string(nil), spec.ExtraArgs...), extensionDirs(p))
+	// Same Preferences hardening as the open kernel: WebRTC "disabled" (the
+	// command-line switch is ignored by current Chromium), languages and
+	// third-party cookies (blocked reads as an incognito window). "proxy"
+	// WebRTC stays with the kernel's own public-IP substitution.
+	if err := writeChromiumPrefs(filepath.Join(spec.ProfilesRoot, spec.ProfileID), fp, px, true); err != nil {
+		return nil, fmt.Errorf("写入内核配置失败（WebRTC 防泄漏无法保证），已取消启动：%w", err)
+	}
 	session, err := spec.Start(0)
 	if err != nil {
 		return nil, err
@@ -324,6 +337,9 @@ func (s *Store) launchUndetectable(p *Profile, st Settings) (*RunState, error) {
 	runReg.add(p.ID, rs, session.Cmd)
 	runReg.setCleanup(p.ID, session.Close)
 	go func() { <-session.Done; runReg.remove(p.ID) }()
+	if px != nil && session.Override != nil {
+		go s.watchExit(*p, px, &nativeExit{ov: session.Override, tz: fp.Timezone, seed: fp.NoiseSeed}, px.IP)
+	}
 	p.LastRun = time.Now().Unix()
 	s.PutProfile(*p)
 	if strings.TrimSpace(p.Cookies) != "" {

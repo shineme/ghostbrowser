@@ -231,7 +231,7 @@ export const ProfileDrawer: React.FC<{
               <div className="combo-row" style={{ marginTop: 6 }}>
                 <input type="text" value={pxText} onChange={e => setPxText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') quickProxy(); }} placeholder="或直接粘贴一个代理，自动识别格式并检测，如 user:pass@1.2.3.4:8080" />
                 <button type="button" className="btn sm combo-btn" disabled={pxBusy || !pxText.trim()} onClick={quickProxy}>{pxBusy ? '检测中…' : '识别并使用'}</button>
-                <button type="button" className={'btn sm combo-btn' + (gwOpen ? ' on' : '')} onClick={() => setGwOpen(x => !x)} title="填 711Proxy / Cliproxy 的账户名和密码，其余下拉选择"><Icon.lock s={13} /> 代理商账号</button>
+                <button type="button" className={'btn sm combo-btn' + (gwOpen ? ' on' : '')} onClick={() => setGwOpen(x => !x)} title="填 711Proxy / Cliproxy / ZooProxy 的账户名和密码，其余下拉选择"><Icon.lock s={13} /> 代理商账号</button>
               </div>
               {gwOpen && <GatewayInline proxies={[...extraProxies, ...proxies]} onCancel={() => setGwOpen(false)} onUse={r => {
                 setExtraProxies(x => [r, ...x]); setP(cur => ({ ...cur, proxyId: r.id })); setGwOpen(false);

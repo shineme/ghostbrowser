@@ -244,10 +244,12 @@ type Session struct {
 	Done         chan struct{}
 	exitErr      error
 	stopOverride func()
-	once         sync.Once
-	bridgeDir    string
-	profileLock  *os.File
-	relay        *Relay
+	// Override keeps the per-page CDP overrides; Retarget moves timezone/geo.
+	Override    *Overrider
+	once        sync.Once
+	bridgeDir   string
+	profileLock *os.File
+	relay       *Relay
 }
 
 func (s *Spec) Start(port int) (*Session, error) {
@@ -333,7 +335,8 @@ func (s *Spec) Start(port int) (*Session, error) {
 		return nil, fmt.Errorf("Chromium start: %w", err)
 	}
 	session.WSURL = ver.WebSocketDebuggerURL
-	session.stopOverride, err = NewOverrider(c).Start(port)
+	session.Override = NewOverrider(c)
+	session.stopOverride, err = session.Override.Start(port)
 	if err != nil {
 		session.Close()
 		return nil, fmt.Errorf("CDP fingerprint: %w", err)

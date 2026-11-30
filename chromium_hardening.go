@@ -18,12 +18,18 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+
+	"ghostbrowser/internal/undetectable"
 )
 
 // writeChromiumPrefs merges the profile's network/language settings into
-// Default/Preferences before the kernel starts.
-func writeChromiumPrefs(userDir string, fp Fingerprint, px *Proxy) error {
+// Default/Preferences before the kernel starts. nativeRTC: the kernel itself
+// substitutes the proxy IP in WebRTC (Undetectable), so "proxy" mode keeps
+// UDP enabled and only "disabled" is enforced here.
+func writeChromiumPrefs(userDir string, fp Fingerprint, px *Proxy, nativeRTC ...bool) error {
+	kernelRTC := len(nativeRTC) > 0 && nativeRTC[0]
 	dir := filepath.Join(userDir, "Default")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -45,11 +51,11 @@ func writeChromiumPrefs(userDir string, fp Fingerprint, px *Proxy) error {
 	}
 	rtc := sub("webrtc")
 	switch {
-	case fp.WebRTC == "disabled" || (fp.WebRTC == "proxy" && px != nil && px.Type != "none" && px.Host != ""):
+	case fp.WebRTC == "disabled" || (!kernelRTC && fp.WebRTC == "proxy" && px != nil && px.Type != "none" && px.Host != ""):
 		rtc["ip_handling_policy"] = "disable_non_proxied_udp"
 		rtc["multiple_routes_enabled"] = false
 		rtc["nonproxied_udp_enabled"] = false
-	case fp.WebRTC == "proxy":
+	case fp.WebRTC == "proxy" && !kernelRTC:
 		// direct connection: hide local addresses, keep the public one (it is the real exit)
 		rtc["ip_handling_policy"] = "default_public_interface_only"
 		rtc["multiple_routes_enabled"] = false
@@ -258,7 +264,38 @@ func (e *emulator) retarget(tz string, lat, lon float64, geo bool) {
 
 // watchExit re-checks the exit while the profile runs and re-matches the
 // region settings when it moves.
-func (s *Store) watchExit(p Profile, px *Proxy, em *emulator, ip string) {
+// exitTarget is the running browser the exit watcher re-matches: the open
+// kernel's emulator or the Undetectable kernel's CDP overrider.
+type exitTarget interface {
+	currentTZ() string
+	retarget(tz string, lat, lon float64, geo bool)
+}
+
+func (e *emulator) currentTZ() string {
+	e.fpMu.Lock()
+	defer e.fpMu.Unlock()
+	return e.fp.Timezone
+}
+
+// nativeExit adapts the Undetectable session's overrider.
+type nativeExit struct {
+	ov   *undetectable.Overrider
+	mu   sync.Mutex
+	tz   string
+	seed int64
+}
+
+func (n *nativeExit) currentTZ() string { n.mu.Lock(); defer n.mu.Unlock(); return n.tz }
+func (n *nativeExit) retarget(tz string, lat, lon float64, geo bool) {
+	n.mu.Lock()
+	if tz != "" {
+		n.tz = tz
+	}
+	n.mu.Unlock()
+	n.ov.Retarget(tz, lat, lon, 30+float64(n.seed%50), geo)
+}
+
+func (s *Store) watchExit(p Profile, px *Proxy, em exitTarget, ip string) {
 	if px == nil || px.Type == "none" || px.Host == "" || !needsGeo(p.Fingerprint) {
 		return
 	}
@@ -280,9 +317,7 @@ func (s *Store) watchExit(p Profile, px *Proxy, em *emulator, ip string) {
 		if !m.OK || m.Stale || m.IP == "" || m.IP == ip {
 			continue
 		}
-		em.fpMu.Lock()
-		oldTZ := em.fp.Timezone
-		em.fpMu.Unlock()
+		oldTZ := em.currentTZ()
 		ch := ExitChange{ProfileID: p.ID, Name: p.Name, OldIP: ip, NewIP: m.IP, Country: m.Country, City: m.City, OldTZ: oldTZ, NewTZ: oldTZ}
 		tz := ""
 		if p.Fingerprint.TimezoneFromIP && m.Timezone != "" && m.Timezone != oldTZ {

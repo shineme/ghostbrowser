@@ -156,7 +156,7 @@ export const ProxyView: React.FC<{ proxies: Proxy[]; profiles?: Profile[]; reloa
         {sel.size > 0 ? <button className="btn danger" onClick={() => delMany([...sel], '所选代理')}><Icon.trash s={14} /> 删除所选</button>
           : failIds.length > 0 && <button className="btn" onClick={() => delMany(failIds, '全部不可用的代理')}><Icon.trash s={14} /> 清理不可用 ({failIds.length})</button>}
         <button className="btn tb-mh" onClick={() => setMihomo(true)} title="Clash / Mihomo：连接 Clash Verge / Mihomo，切换节点并作为代理使用"><Icon.server s={15} /><span>Clash / Mihomo</span></button>
-        <button className="btn tb-gw" onClick={() => setGw(true)} title="填入 711Proxy / Cliproxy 的账户名和密码，其余下拉选择"><Icon.lock s={15} /><span>代理商账号</span></button>
+        <button className="btn tb-gw" onClick={() => setGw(true)} title="填入 711Proxy / Cliproxy / ZooProxy 的账户名和密码，其余下拉选择"><Icon.lock s={15} /><span>代理商账号</span></button>
         <button className="btn primary" onClick={() => setImportText('')}><Icon.upload s={15} /> 批量导入</button>
       </div>
 
@@ -320,7 +320,7 @@ const ProxyEditModal: React.FC<{ p: Proxy; onClose: () => void; onSaved: () => v
             <Field label="密码"><input type="password" value={v.pass || ''} onChange={e => set({ pass: e.target.value })} /></Field>
           </div></>}
           <Field label="换 IP 链接" hint="服务商提供的 API 地址，打开它就会更换出口 IP"><input type="text" value={v.changeIpUrl || ''} onChange={e => set({ changeIpUrl: e.target.value })} placeholder="https://..." /></Field>
-          <Toggle on={!!v.rotateOnLaunch} onChange={x => set({ rotateOnLaunch: x })} label="每次启动环境前自动换 IP" hint={canRotate(v) && !v.changeIpUrl ? '用户名带会话号（711 / Cliproxy 等），换会话号即换 IP；失败不会阻止启动' : '需要填写换 IP 链接；换 IP 失败不会阻止启动'} />
+          <Toggle on={!!v.rotateOnLaunch} onChange={x => set({ rotateOnLaunch: x })} label="每次启动环境前自动换 IP" hint={canRotate(v) && !v.changeIpUrl ? '用户名带会话号（711 / Cliproxy / ZooProxy 等），换会话号即换 IP；失败不会阻止启动' : '需要填写换 IP 链接；换 IP 失败不会阻止启动'} />
         </div>
         <div className="dfoot"><div className="spacer" /><button className="btn" onClick={() => close()}>取消</button><button className="btn primary" onClick={save}><Icon.check s={15} /> 保存</button></div>
       </div>

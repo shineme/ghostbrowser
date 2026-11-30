@@ -1,13 +1,13 @@
 // 代理商账号：fill in the provider's sub-account name and password once, pick
-// everything else from lists, and get ready-made gateway proxies. 711Proxy and
-// Cliproxy put country / state / sticky session in the username; GhostBrowser
+// everything else from lists, and get ready-made gateway proxies. 711Proxy,
+// Cliproxy and ZooProxy put country / state / sticky session in the username; GhostBrowser
 // builds it, and "换 IP" later just rolls the session value (gateway.go).
 import React, { useEffect, useMemo, useState } from 'react';
 import { api, Proxy } from './api';
 import { Icon, Field, Toggle, useToast, useExit, Segmented, SelectField } from './ui';
 import { COUNTRIES, SearchSelect } from './locales';
 
-type ProvID = '711' | 'cli';
+type ProvID = '711' | 'cli' | 'zoo';
 export type GwAcct = { user: string; pass: string; cc?: string; state?: string; mins?: number; entry?: string; proto?: string };
 type Provider = {
   name: string; site: string; domain: string;
@@ -21,6 +21,8 @@ const US_STATES = ['Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Co
 // 711 writes states as one capitalised word (Newsouthwales, Saopaulo); Cliproxy as shown in its dashboard, spaces removed.
 const st711 = (s: string) => { const w = s.replace(/\s+/g, '').toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
 const stCli = (s: string) => s.replace(/\s+/g, '');
+// ZooProxy takes the state lowercase with spaces removed (california, northcarolina); targeting is best effort.
+const stZoo = (s: string) => s.replace(/\s+/g, '').toLowerCase();
 
 export const PROVIDERS: Record<ProvID, Provider> = {
   '711': {
@@ -37,7 +39,15 @@ export const PROVIDERS: Record<ProvID, Provider> = {
     build: ({ user, cc, st, sess, mins }) => `${user}-region-${cc || 'US'}${st ? `-st-${stCli(st)}` : ''}${sess ? `-sid-${sess}-t-${mins}` : ''}`,
     base: u => u.split('-region-')[0],
   },
+  zoo: {
+    name: 'ZooProxy', site: 'zooproxy.com', domain: 'zooproxy.com',
+    entries: [['us-eu.zooproxy.com', '美洲 / 欧洲（默认）'], ['as.zooproxy.com', '亚洲']],
+    port: 5000, durations: [5, 10, 15, 30, 60, 120], random: true, sessKey: 'sid',
+    build: ({ user, cc, st, sess, mins }) => `${user}-region-${cc || 'Rand'}${cc && st ? `-st-${stZoo(st)}` : ''}${sess ? `-sid-${sess}-t-${mins}` : ''}`,
+    base: u => u.split('-region-')[0],
+  },
 };
+const PROV_ORDER: ProvID[] = ['711', 'cli', 'zoo'];
 
 const DIG = '0123456789', ALNUM = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const rnd = (n: number, a: string) => { const b = new Uint32Array(n); crypto.getRandomValues(b); return [...b].map(x => a[x % a.length]).join(''); };
@@ -83,7 +93,8 @@ export function useGateway(proxies: Proxy[], compact: boolean) {
     api.GetSettings().then(stt => {
       const g = ((stt as any).gateways || {}) as Record<string, GwAcct>;
       setSaved(g);
-      if (!g['711']?.user && g.cli?.user) setProv('cli'); else apply(prov, g);
+      const first = PROV_ORDER.find(k => g[k]?.user);
+      if (first && first !== prov) setProv(first); else apply(prov, g);
     }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const first = React.useRef(true);
@@ -104,7 +115,7 @@ export function useGateway(proxies: Proxy[], compact: boolean) {
   const build = (k?: number) => Array.from({ length: k ?? n }, () => ({ type: proto, host: entry, port: P.port, user: mk(), pass: pass.trim(), name: `${entry}:${P.port}`, rotateOnLaunch: rotate && sticky === 'sticky', status: 'unknown' }));
 
   const fields = <>
-    <Field label="服务商"><Segmented className="block" value={prov} onChange={setProv} items={[['711', '711Proxy · 动态住宅'], ['cli', 'Cliproxy · 流量套餐']]} /></Field>
+    <Field label="服务商"><Segmented className="block" value={prov} onChange={setProv} items={compact ? PROV_ORDER.map(k => [k, PROVIDERS[k].name] as [ProvID, string]) : [['711', '711Proxy · 动态住宅'], ['cli', 'Cliproxy · 流量套餐'], ['zoo', 'ZooProxy · 动态住宅']]} /></Field>
     {fromSettings
       ? <div className="gw-acct"><Icon.lock s={14} /><span className="grow">账号 <b className="mono">{user}</b><span className="sub"> · 来自设置</span></span><button type="button" className="btn sm ghost" onClick={() => setEditAcct(true)}>这次换个账号</button></div>
       : <div className="grid2">
@@ -222,7 +233,7 @@ export const GatewaySettingsCard: React.FC<{ s: any; set: (p: any) => void; inde
   return (
     <div className="panel pad setting-card spot rise" style={{ ['--i' as any]: index }} id="gateway-card">
       <div className="head"><span className="ic"><Icon.lock /></span><div><h4>代理商账号</h4><span>保存一次，新建环境时只需选国家；账号随设置加密同步</span></div></div>
-      <Field label="服务商"><Segmented className="block" value={prov} onChange={setProv} items={[['711', `711Proxy${has('711') ? ' · 已保存' : ''}`], ['cli', `Cliproxy${has('cli') ? ' · 已保存' : ''}`]]} /></Field>
+      <Field label="服务商"><Segmented className="block" value={prov} onChange={setProv} items={PROV_ORDER.map(k => [k, `${PROVIDERS[k].name}${has(k) ? ' · 已保存' : ''}`] as [ProvID, string])} /></Field>
       <div className="grid2">
         <Field label="账户名" hint={`${P.name} 控制台「子账户」里的账户名`}><input type="text" value={a.user} onChange={e => put({ user: e.target.value })} placeholder="子账户名" spellCheck={false} /></Field>
         <Field label="密码"><div className="gw-pw"><input type={showPw ? 'text' : 'password'} value={a.pass} onChange={e => put({ pass: e.target.value })} placeholder="子账户密码" spellCheck={false} /><button type="button" className="btn sm ghost" onClick={() => setShowPw(x => !x)}>{showPw ? '隐藏' : '显示'}</button></div></Field>

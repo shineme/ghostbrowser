@@ -88,6 +88,7 @@ go test -run TestEnsureAgainstRealShop -v .
 - 新建、批量创建、复制、删除；分组、标签、启动网址、导入 Cookie
 - 开源内核指纹加固（v0.9.5，按 CreepJS / Pixelscan / BrowserLeaks / Whoer / Fingerprint.com 实测修复）：WebRTC 防泄漏改写到内核 Preferences（新版 Chromium 忽略命令行开关）；语言写入 intl.accept_languages；新标签页首个请求也带模拟的 UA / Client Hints / Accept-Language（浏览器级拦截文档请求）；UA-CH 品牌按 Chromium 自身 GREASE 算法生成，UA 声称 Chrome 时带「Google Chrome」；navigator.platform 在页面、iframe、Worker 中一致；本机安装但不在环境字体列表里的字体用空字体遮蔽（元素与 Canvas 测量都看不到）；存储配额按设备磁盘大小报告；运行中每 60 秒复查代理出口，IP 变化时自动切换时区 / 定位并提示（语言需重启环境）
 - 去除改动痕迹（v0.9.6，按 CreepJS「谎言检测」手法逐项对照原生行为）：被改写的属性在错误 this 下照样抛 Illegal invocation；经过钩子抛出的错误栈不含注入脚本的帧；同源 iframe 之间互相调用 toString 也只看到 [native code]；webkitTemporaryStorage 配额与 storage.estimate 一致；默认允许第三方 Cookie（与 Google Chrome 普通窗口一致），不再被识别为无痕窗口
+- Undetectable 内核同步加固（v0.9.7）：WebRTC「禁用」改写内核 Preferences（命令行开关已失效）；写入语言与第三方 Cookie 设置；运行中同样每 60 秒复查出口，IP 换区时通过 CDP 切换所有页面的时区和定位。WebRTC「跟随代理」仍由内核自带的公网 IP 替换处理
 - Firefox 内核（可选，与定制内核、开源内核并存）：环境抽屉「指纹配置 → 内核」或批量创建时选择 Firefox。使用本机已安装的 Mozilla Firefox（自动检测 Program Files 与注册表 App Paths，也可在「设置 → Firefox 内核」手动选择 firefox.exe）；没有安装时可打开 Mozilla 官方下载页，或一键安装官方 ESR / 正式版（从 Mozilla 官方 HTTPS 地址下载，按官方 SHA512SUMS 校验后静默安装到程序数据目录，不随程序打包）。每个环境独立 Firefox 配置目录（-profile -no-remote），启动前写入 user.js：代理（http / socks5；带账号密码的代理经本地中转，密码不写入文件）、语言（intl.accept_languages / intl.locale.requested）、时区（TZ 环境变量）、WebRTC（代理 IP / 真实 / 禁用）、DNT 与 GPC、固定地理坐标、WebGL / WebGPU 关闭、字体可见范围、严格防指纹模式（resistFingerprinting，与「语言 / 时区跟随 IP」互斥）、隐藏语音列表、CPU 核心数上限、禁止图片、静音、启动页和窗口大小；可选覆盖 UA（会提示可能不一致）。通过 WebDriver BiDi 控制：切到前台、正常关闭、退出检测、Cookie 实时导入导出，以及与 Chromium 相同格式的会话快照（换电脑后自动恢复登录；开源内核写下的完整会话快照含 LocalStorage / IndexedDB，Firefox 只恢复和更新其中的 Cookie，不会把它降级覆盖）。环境自检对 Firefox 环境不提供噪声种子、字体列表、启动参数等 Chromium 专用修复。不伪装显卡、Canvas、系统平台；navigator.webdriver 为 true（Firefox 远程控制的固有行为）；RPA、录制、多窗口同步器、排列窗口和扩展中心暂不支持 Firefox 环境（界面中标注「Firefox 内核暂不支持」）
 - 扩展中心：按商店 ID / 应用商店链接、CRX 链接或本地 .crx/.zip 添加扩展（保留原扩展 ID），分配给环境后启动时自动加载（两种内核均支持）；Cookie 支持 JSON 与 Netscape cookies.txt 导入导出，运行中直接写入浏览器，未运行时暂存到下次启动；可连接本地 Clash / Mihomo 控制器，查看策略组与节点、切换节点、测延迟，并一键生成指向 Mihomo 端口的代理
   - 界面：「扩展」页以卡片展示图标、版本、MV2/MV3、来源和使用环境数，可搜索、按来源筛选、删除（自动从环境中移除），并通过「分配到环境」弹窗批量勾选环境；环境编辑抽屉里也可逐个开关扩展
@@ -143,7 +144,7 @@ go test -run TestEnsureAgainstRealShop -v .
 - 批量导入：粘贴或拖入 txt/csv/json，支持常见格式、协议前缀、换 IP 链接、`# 名称` 备注，自动去重
 - 检测出口 IP、国家/地区、ISP、IP 类型（住宅/机房/移动）和延迟，支持测速
 - 编辑代理：名称、标签、类型、认证、换 IP 链接
-- 代理商账号（711Proxy 动态住宅 / Cliproxy 流量套餐）：只填子账户名和密码，国家、州、粘性/轮换、IP 保持时长、数量、接入节点、协议都从列表选择，一键批量生成；每个代理一个独立会话号 = 一个独立出口 IP。新建 / 编辑环境的代理栏和「批量创建环境」里也能直接用（批量创建时每个环境自动分到一个独立会话）。账号密码和默认国家 / 时长 / 节点 / 协议可在「设置 → 代理商账号」保存一次（随设置加密同步），之后新建环境只需选国家
+- 代理商账号（711Proxy 动态住宅 / Cliproxy 流量套餐 / ZooProxy 动态住宅）：只填子账户名和密码，国家、州、粘性/轮换、IP 保持时长、数量、接入节点、协议都从列表选择，一键批量生成；每个代理一个独立会话号 = 一个独立出口 IP。新建 / 编辑环境的代理栏和「批量创建环境」里也能直接用（批量创建时每个环境自动分到一个独立会话）。账号密码和默认国家 / 时长 / 节点 / 协议可在「设置 → 代理商账号」保存一次（随设置加密同步），之后新建环境只需选国家
 - 「换 IP」：调用服务商的换 IP 链接，或对用户名带会话号的网关代理（711 的 `-session-`、Cliproxy 的 `-sid-`）换一个新会话号，然后重新检测，确认出口确实已经变了
 - 可设置「每次启动环境前自动换 IP」（换 IP 失败不会阻止启动）
 - 后台定时检测全部代理（设置 → 代理自动检测间隔，0 = 关闭），失效时显示横幅并列出受影响的环境
