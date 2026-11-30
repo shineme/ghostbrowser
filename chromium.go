@@ -817,7 +817,8 @@ func pageScript(fp Fingerprint, px *Proxy) string {
 		cfg["pip"] = px.IP // the proxy's last checked exit IP
 	}
 	b, _ := json.Marshal(cfg)
-	return strings.Replace(pageJS, "__CFG__", string(b), 1)
+	// The sourceURL names our frames in error stacks so clean() can drop them.
+	return strings.Replace(pageJS, "__CFG__", string(b), 1) + "\n//# sourceURL=" + cfg["k"].(string) + ".js\n"
 }
 
 const pageJS = `(() => {
@@ -828,19 +829,55 @@ let s = (C.seed % 2147483647) || 1;
 const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
 const hide = new WeakMap();
 const nts = Function.prototype.toString;
-const pts = { toString() { "use strict"; if (this === C.k) return C.k; return hide.has(this) ? hide.get(this) : nts.call(this); } }.toString;
+// Errors thrown through our hooks must look like the native ones: drop the
+// frames of this script (named by its sourceURL) from their stacks.
+const SRC = C.k + ".js";
+const clean = (e) => { try { const st = e && e.stack; if (typeof st === "string" && st.includes(SRC)) e.stack = st.split("\n").filter(l => !l.includes(SRC)).join("\n"); } catch (x) {} return e; };
+// Same-origin frames each run this script with their own "hide" map, so one
+// realm's toString would print another realm's hooks as source. The topmost
+// reachable realm keeps a registry of every realm's lookup; a function from
+// a foreign realm is resolved there (the secret key gates the channel).
+const realms = [];
+const own = (f) => hide.get(f);
+let root = null;
+try {
+  let w = self;
+  for (;;) { let p; try { p = w.parent; if (!p || p === w) break; void p.Function.prototype.toString; } catch (e) { break; } w = p; }
+  if (w !== self) root = w.Function.prototype.toString;
+} catch (e) {}
+const find = (f) => {
+  if (root) { try { return root.call(C.k, "find", f); } catch (e) { return undefined; } }
+  for (const l of realms) { const v = l(f); if (v !== undefined) return v; }
+  return undefined;
+};
+const pts = { toString() {
+  "use strict";
+  if (this === C.k) {
+    const a = arguments;
+    if (a[0] === "reg" && typeof a[1] === "function") realms.push(a[1]);
+    else if (a[0] === "find") { for (const l of realms) { const v = l(a[1]); if (v !== undefined) return v; } return undefined; }
+    return C.k;
+  }
+  if (hide.has(this)) return hide.get(this);
+  if (typeof this === "function" && !(this instanceof Function)) { const v = find(this); if (v !== undefined) return v; }
+  try { return nts.call(this); } catch (e) { throw clean(e); }
+} }.toString;
 hide.set(pts, "function toString() { [native code] }");
 Function.prototype.toString = pts;
+if (root) { try { root.call(C.k, "reg", own); } catch (e) { realms.push(own); } } else realms.push(own);
 const def = (obj, prop, getter) => {
   const d = Object.getOwnPropertyDescriptor(obj, prop) || {};
-  const g = { get [prop]() { return getter(); } };
+  const og = d.get;
+  // The native getter still runs first: a wrong "this" (Navigator.prototype.platform,
+  // get.call({})) throws "Illegal invocation" exactly like an untouched browser.
+  const g = { get [prop]() { if (og) { try { og.call(this); } catch (e) { throw clean(e); } } return getter(); } };
   const fn = Object.getOwnPropertyDescriptor(g, prop).get;
   hide.set(fn, "function get " + prop + "() { [native code] }");
   Object.defineProperty(obj, prop, { get: fn, configurable: true, enumerable: d.enumerable !== false });
 };
 const wrap = (obj, name, impl) => {
   const orig = obj && obj[name]; if (!orig) return;
-  const w = { [name](...a) { return impl.call(this, orig, a); } }[name];
+  const w = { [name](...a) { try { return impl.call(this, orig, a); } catch (e) { throw clean(e); } } }[name];
   hide.set(w, "function " + name + "() { [native code] }");
   Object.defineProperty(w, "length", { value: orig.length });
   obj[name] = w;
@@ -869,7 +906,7 @@ const H = (...v) => { let h = C.seed | 0; for (const x of v) { h = Math.imul(h ^
 const getter = (obj, prop, fn) => {
   const d = obj && Object.getOwnPropertyDescriptor(obj, prop); if (!d || !d.get) return;
   const og = d.get;
-  const g = { get [prop]() { return fn.call(this, og); } };
+  const g = { get [prop]() { try { return fn.call(this, og); } catch (e) { throw clean(e); } } };
   const f = Object.getOwnPropertyDescriptor(g, prop).get;
   hide.set(f, "function get " + prop + "() { [native code] }");
   Object.defineProperty(obj, prop, { get: f, configurable: true, enumerable: d.enumerable });
@@ -1138,8 +1175,9 @@ if (C.bv && self.HTMLVideoElement) {
 if (C.fonts && C.fonts.length && self.FontFaceSet) {
   const set = new Set(C.fonts.map(f => f.toLowerCase()));
   wrap(FontFaceSet.prototype, "check", function (orig, a) {
+    const real = orig.apply(this, a); // validates "this" and the font string natively
     const m = /(?:\d+px\s+)?["']?([^"',]+)/.exec(a[0] || ""); const fam = m ? m[1].trim().toLowerCase() : "";
-    if (["serif", "sans-serif", "monospace", "system-ui"].includes(fam)) return orig.apply(this, a);
+    if (["serif", "sans-serif", "monospace", "system-ui"].includes(fam)) return real;
     return set.has(fam);
   });
 }
@@ -1174,7 +1212,9 @@ if (self.StorageManager) {
   wrap(StorageManager.prototype, "estimate", function (orig, a) {
     return orig.apply(this, a).then(r => { try { if (r && typeof r.quota === "number" && r.quota < quota) r.quota = quota; } catch (e) {} return r; });
   });
-  if (self.DeprecatedStorageQuota) wrap(DeprecatedStorageQuota.prototype, "queryUsageAndQuota", function (orig, a) {
+  // navigator.webkitTemporaryStorage's class is not exposed as a global.
+  let DQ = null; try { DQ = self.navigator && navigator.webkitTemporaryStorage && Object.getPrototypeOf(navigator.webkitTemporaryStorage); } catch (e) {}
+  if (DQ && DQ.queryUsageAndQuota) wrap(DQ, "queryUsageAndQuota", function (orig, a) {
     const cb = a[0]; if (typeof cb !== "function") return orig.apply(this, a);
     return orig.call(this, function (u, q) { return cb.call(this, u, Math.max(q, quota)); }, a[1]);
   });

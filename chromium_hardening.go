@@ -64,6 +64,12 @@ func writeChromiumPrefs(userDir string, fp Fingerprint, px *Proxy) error {
 		intl["accept_languages"] = l
 		intl["selected_languages"] = l
 	}
+	// Google Chrome allows third-party cookies outside incognito (mode 0); a
+	// build that blocks them by default looks like an incognito window.
+	// Only set it once so the user's own choice in settings sticks.
+	if pr := sub("profile"); pr["cookie_controls_mode"] == nil {
+		pr["cookie_controls_mode"] = 0
+	}
 	b, err := json.Marshal(prefs)
 	if err != nil {
 		return err
