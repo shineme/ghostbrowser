@@ -498,4 +498,4 @@ func runMcpStdio() int {
 	return 0
 }
 
-func mcpAppVersion() string { return "0.9.4" }
+func mcpAppVersion() string { return "0.9.5" }

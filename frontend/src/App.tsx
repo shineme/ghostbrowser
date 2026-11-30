@@ -68,6 +68,8 @@ function Shell() {
   // 订阅 → 「去设置下载」内核: open settings and scroll to the core card
   useEffect(() => { const f = (e: any) => { setTab('settings'); setTimeout(() => document.getElementById(e.detail || '')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); }; window.addEventListener('gb:goto-settings', f); return () => window.removeEventListener('gb:goto-settings', f); }, []);
   useEffect(() => { const f = (e: any) => { setTab('cloud'); setTimeout(() => window.dispatchEvent(new CustomEvent('gb:cloud-tab', { detail: e.detail })), 60); }; window.addEventListener('gb:goto-cloud', f); return () => window.removeEventListener('gb:goto-cloud', f); }, []);
+  // a rotating proxy moved mid-session: timezone/geo re-matched, language needs a restart
+  useEffect(() => onEvent('profile:exit-changed', (e: any) => { toast(`${e.name || '环境'} 的出口 IP 变了：${e.oldIp || '?'} → ${e.newIp}（${[e.country, e.city].filter(Boolean).join(' ')}）${e.applied && e.newTz !== e.oldTz ? `，时区已切到 ${e.newTz}` : ''}。语言要重启环境才会跟随`, 'bad'); reload(); }), [reload]);
   useEffect(() => onEvent('profile:exit', (id: string) => { setRunning(s => { const n = new Set(s); n.delete(id); return n; }); }), []);
   // default browser: a link launched a profile, or failed to open
   const [dbStatus, setDbStatus] = useDefaultBrowser();

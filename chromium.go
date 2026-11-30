@@ -117,6 +117,9 @@ func (s *Store) launchChromium(p *Profile, st Settings) (*RunState, error) {
 	_ = os.MkdirAll(userDir, 0o755)
 	port := freePort()
 	args := chromiumBaseArgs(userDir, port, fp, px, p)
+	if err := writeChromiumPrefs(userDir, fp, px); err != nil {
+		return nil, fmt.Errorf("写入内核配置失败（WebRTC 防泄漏无法保证），已取消启动：%w", err)
+	}
 	var relay *undetectable.Relay
 	if px != nil && px.Type != "none" && px.Host != "" {
 		pu := px.URL()
@@ -187,6 +190,9 @@ func (s *Store) launchChromium(p *Profile, st Settings) (*RunState, error) {
 		return nil, fmt.Errorf("指纹注入失败，已关闭浏览器以免裸奔：%w", err)
 	}
 	runReg.setCleanup(p.ID, func() { em.Close(); relay.Close() })
+	if px != nil {
+		go s.watchExit(*p, px, em, px.IP)
+	}
 
 	p.LastRun = time.Now().Unix()
 	s.PutProfile(*p)
@@ -379,6 +385,8 @@ type emulator struct {
 	workerSess  sync.Map // worker session → true when it patches the worker, false when it only resumes it
 	major       int      // kernel's Chrome major from Browser.getVersion (0 = unknown)
 	ws          string   // CDP endpoint (UA guard registration, cdp_uaguard.go)
+	fpMu        sync.Mutex
+	pages       sync.Map // page/iframe session → true (exit watch re-targets them)
 }
 
 func (e *emulator) Close() {
@@ -438,6 +446,9 @@ func startEmulation(ws string, fp Fingerprint, px *Proxy, startURLs []string) (*
 		conn.c.Close()
 		return nil, err
 	}
+	// Top-level documents of every tab, including a new tab's first request
+	// that is sent before its session attaches, get the emulated headers.
+	_, _ = conn.call("", "Fetch.enable", map[string]any{"patterns": []map[string]any{{"urlPattern": "*", "resourceType": "Document", "requestStage": "Request"}}})
 	// Extra start pages open as new targets: auto-attach pauses them until emulated.
 	go func() {
 		time.Sleep(600 * time.Millisecond)
@@ -464,57 +475,11 @@ func (e *emulator) kernelBrands() ([]map[string]string, []map[string]string) {
 			full = after
 		}
 	}
-	major := strings.Split(full, ".")[0]
 	e.major = majorOf(full)
-	fallback := []map[string]string{{"brand": "Chromium", "version": major}, {"brand": "Not_A Brand", "version": "24"}}
-	fallbackFull := []map[string]string{{"brand": "Chromium", "version": full}, {"brand": "Not_A Brand", "version": "24.0.0.0"}}
-	raw, err = e.conn.call("", "Target.getTargets", nil)
-	if err != nil {
-		return fallback, fallbackFull
-	}
-	var tl struct {
-		TargetInfos []struct {
-			TargetID, Type, URL string
-		} `json:"targetInfos"`
-	}
-	_ = json.Unmarshal(raw, &tl)
-	for _, t := range tl.TargetInfos {
-		if t.Type != "page" {
-			continue
-		}
-		r, err := e.conn.call("", "Target.attachToTarget", map[string]any{"targetId": t.TargetID, "flatten": true})
-		if err != nil {
-			continue
-		}
-		var at struct {
-			SessionID string `json:"sessionId"`
-		}
-		_ = json.Unmarshal(r, &at)
-		r, err = e.conn.call(at.SessionID, "Runtime.evaluate", map[string]any{
-			"expression":    `navigator.userAgentData ? navigator.userAgentData.getHighEntropyValues(["fullVersionList"]).then(v => JSON.stringify({b: navigator.userAgentData.brands, f: v.fullVersionList})) : ""`,
-			"awaitPromise":  true,
-			"returnByValue": true,
-		})
-		_, _ = e.conn.call("", "Target.detachFromTarget", map[string]any{"sessionId": at.SessionID})
-		if err != nil {
-			break
-		}
-		var ev struct {
-			Result struct {
-				Value string `json:"value"`
-			} `json:"result"`
-		}
-		_ = json.Unmarshal(r, &ev)
-		var bv struct {
-			B []map[string]string `json:"b"`
-			F []map[string]string `json:"f"`
-		}
-		if json.Unmarshal([]byte(ev.Result.Value), &bv) == nil && len(bv.B) > 0 && len(bv.F) > 0 {
-			return bv.B, bv.F
-		}
-		break
-	}
-	return fallback, fallbackFull
+	// Computed rather than read from a page: about:blank is not a secure
+	// context (no navigator.userAgentData), and a fallback list with the wrong
+	// GREASE entry disagreed with the kernel's own first-request headers.
+	return greaseBrands(e.major, full, uaClaimsChrome(e.fp.UserAgent))
 }
 
 // uaOverride builds Emulation.setUserAgentOverride params with UA-CH metadata
@@ -638,6 +603,10 @@ func (e *emulator) patchWorker(sid string) {
 }
 
 func (e *emulator) onEvent(m cdpMsg) {
+	if m.Method == "Fetch.requestPaused" && m.Session == "" {
+		e.onBrowserFetch(m)
+		return
+	}
 	if m.Method == "Debugger.paused" {
 		if ch, ok := e.workerPause.Load(m.Session); ok {
 			select {
@@ -672,6 +641,7 @@ func (e *emulator) onEvent(m cdpMsg) {
 		}
 		if json.Unmarshal(m.Params, &d) == nil {
 			e.workerSess.Delete(d.SessionID)
+			e.pages.Delete(d.SessionID)
 		}
 		return
 	}
@@ -702,6 +672,7 @@ func (e *emulator) onEvent(m cdpMsg) {
 			resume()
 			return
 		}
+		e.pages.Store(sid, true)
 		e.emulate(sid, ev.TargetInfo.Type == "page")
 		e.net.attach(c, sid, ev.TargetInfo.TargetID, ev.TargetInfo.Type == "page")
 		autoAttachChildren(c, sid, !emuPerf.noWait)
@@ -767,7 +738,9 @@ func (e *emulator) onEvent(m cdpMsg) {
 }
 
 func (e *emulator) emulate(sid string, top bool) {
+	e.fpMu.Lock()
 	c, fp := e.conn, e.fp
+	e.fpMu.Unlock()
 	_, _ = c.call(sid, "Page.enable", nil)
 	if !emuPerf.noScript {
 		_, _ = c.call(sid, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": e.script, "runImmediately": true})
@@ -824,7 +797,10 @@ func pageScript(fp Fingerprint, px *Proxy) string {
 		"am": fpMode(fp.AudioMode, fp.AudioNoise), "rm": fpMode(fp.ClientRectsMode, fp.ClientRectNoise),
 		"md": mediaMode(fp), "mic": clampInt(fp.MediaMics, 0, 8), "spk": clampInt(fp.MediaSpeakers, 0, 8), "cam": clampInt(fp.MediaCameras, 0, 8),
 		"sv": fp.SpeechVoices, "gpu": fp.WebGPU, "ps": fp.PortScanProtection, "wl": whitelistJS(fp.ScanWhitelist), "bv": fp.BlockVideo,
-		"mida": fp.MediaIDAlias,
+		"mida": fp.MediaIDAlias, "plat": fp.Platform,
+	}
+	if blk := blockedFonts(fp.Fonts); len(blk) > 0 {
+		cfg["fblk"], cfg["fe"] = blk, emptyFontB64
 	}
 	if cfg["sv"] == "" {
 		cfg["sv"] = "real"
@@ -874,6 +850,8 @@ if (C.hc) def(N, "hardwareConcurrency", () => C.hc);
 // deviceMemory only exists in secure contexts; don't add it elsewhere.
 if (C.mem && "deviceMemory" in N) def(N, "deviceMemory", () => C.mem);
 def(N, "webdriver", () => false);
+// navigator.platform: current kernels ignore the platform of the UA override.
+if (C.plat && "platform" in N) def(N, "platform", () => C.plat);
 if (C.dnt) def(N, "doNotTrack", () => "1");
 
 // Desktop screen (phones, tablets and TVs get theirs from device emulation)
@@ -1163,6 +1141,42 @@ if (C.fonts && C.fonts.length && self.FontFaceSet) {
     const m = /(?:\d+px\s+)?["']?([^"',]+)/.exec(a[0] || ""); const fam = m ? m[1].trim().toLowerCase() : "";
     if (["serif", "sans-serif", "monospace", "system-ui"].includes(fam)) return orig.apply(this, a);
     return set.has(fam);
+  });
+}
+// Fonts installed on this computer but not in the profile's list: an empty
+// web font of the same name shadows each one, so element and canvas
+// measurement probes fall through to the next family (as if not installed).
+// The shadow faces are hidden from document.fonts.
+if (C.fblk && C.fblk.length && self.FontFace && self.FontFaceSet) {
+  const ours = new WeakSet();
+  try {
+    const bin = Uint8Array.from(atob(C.fe), c => c.charCodeAt(0));
+    const fs = self.document ? document.fonts : self.fonts;
+    for (const n of C.fblk) { try { const f = new FontFace(n, bin); ours.add(f); fs.add(f); } catch (e) {} }
+    const FS = FontFaceSet.prototype;
+    const vis = (set) => { const a = []; for (const f of fsIter.call(set)) if (!ours.has(f)) a.push(f); return a; };
+    const fsIter = FS.values;
+    wrap(FS, "values", function (orig, a) { return vis(this)[Symbol.iterator](); });
+    wrap(FS, "keys", function (orig, a) { return vis(this)[Symbol.iterator](); });
+    wrap(FS, "entries", function (orig, a) { return vis(this).map(f => [f, f])[Symbol.iterator](); });
+    wrap(FS, "forEach", function (orig, a) { for (const f of vis(this)) a[0].call(a[1], f, f, this); });
+    wrap(FS, "has", function (orig, a) { return ours.has(a[0]) ? false : orig.apply(this, a); });
+    const vfn = FS.values; try { Object.defineProperty(FS, Symbol.iterator, { value: vfn, configurable: true, writable: true }); } catch (e) {}
+    getter(FS, "size", function (og) { return vis(this).length; });
+  } catch (e) {}
+}
+// Storage quota is ~60% of the disk: a small sandbox/VM disk reads as an
+// incognito window. Report a disk size that fits the device (stable per profile).
+if (self.StorageManager) {
+  const port = C.t === "phone" || C.t === "foldable" || C.t === "tablet";
+  const disks = port ? [127865454592, 255731957760, 511463915520] : [255953301504, 511101235200, 1000186310656, 2000396234752];
+  const quota = Math.floor(disks[H(9173) % disks.length] * 0.6);
+  wrap(StorageManager.prototype, "estimate", function (orig, a) {
+    return orig.apply(this, a).then(r => { try { if (r && typeof r.quota === "number" && r.quota < quota) r.quota = quota; } catch (e) {} return r; });
+  });
+  if (self.DeprecatedStorageQuota) wrap(DeprecatedStorageQuota.prototype, "queryUsageAndQuota", function (orig, a) {
+    const cb = a[0]; if (typeof cb !== "function") return orig.apply(this, a);
+    return orig.call(this, function (u, q) { return cb.call(this, u, Math.max(q, quota)); }, a[1]);
   });
 }
 // Battery: desktops and TVs are on mains power; portable devices discharge.

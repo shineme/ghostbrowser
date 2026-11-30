@@ -20,12 +20,13 @@ type Store struct {
 	Proxies  map[string]*Proxy
 	Settings Settings
 	Global   GlobalSyncState
-	CloudDel cloudDeleteState // cloud-aware deletion: local-only markers, queued cloud deletes
-	Trash    map[string]*Profile // recycle bin (最近删除), see trash.go
+	CloudDel cloudDeleteState         // cloud-aware deletion: local-only markers, queued cloud deletes
+	Trash    map[string]*Profile      // recycle bin (最近删除), see trash.go
 	Subs     map[string]*Subscription // proxy subscriptions, see subscription.go
 
-	onTransfer func(TransferEvent)
-	bodyCap    atomic.Int64 // largest upload body the sync server accepted after a 413
+	onTransfer   func(TransferEvent)
+	onExitChange func(ExitChange)
+	bodyCap      atomic.Int64 // largest upload body the sync server accepted after a 413
 }
 
 func newID() string {
@@ -93,10 +94,10 @@ func NewStore() *Store {
 }
 
 type diskData struct {
-	Profiles []*Profile      `json:"profiles"`
-	Proxies  []*Proxy        `json:"proxies"`
-	Settings Settings        `json:"settings"`
-	Global   GlobalSyncState `json:"globalSync"`
+	Profiles []*Profile       `json:"profiles"`
+	Proxies  []*Proxy         `json:"proxies"`
+	Settings Settings         `json:"settings"`
+	Global   GlobalSyncState  `json:"globalSync"`
 	CloudDel cloudDeleteState `json:"cloudDelete"`
 	Trash    []*Profile       `json:"trash,omitempty"`
 	Subs     []*Subscription  `json:"subscriptions,omitempty"`

@@ -39,6 +39,7 @@ func (a *App) startup(ctx context.Context) {
 		a.store.PutSettings(applyToSettings(a.store.GetSettings()))
 	}()
 	a.store.onTransfer = func(e TransferEvent) { wruntime.EventsEmit(a.ctx, "sync:progress", e) }
+	a.store.onExitChange = func(e ExitChange) { wruntime.EventsEmit(a.ctx, "profile:exit-changed", e) }
 	globalAuto = &autoSyncer{s: a.store, busy: map[string]bool{}, emit: func(e SyncEvent) { wruntime.EventsEmit(a.ctx, "sync:event", e) }}
 	runReg.onExit = func(id string) {
 		wruntime.EventsEmit(a.ctx, "profile:exit", id)
@@ -592,13 +593,13 @@ func (a *App) KernelMajor() string {
 
 // ---------- cloud sync ----------
 
-func (a *App) TestSync() error                 { return a.store.TestSync() }
-func (a *App) PushProfile(id string) error     { return a.store.PushProfile(id) }
+func (a *App) TestSync() error             { return a.store.TestSync() }
+func (a *App) PushProfile(id string) error { return a.store.PushProfile(id) }
 
 // KillLeftoverProcesses ends browser processes GhostBrowser started for the
 // profile that outlived its window (offered when an upload finds them).
 func (a *App) KillLeftoverProcesses(id string) (int, error) { return a.store.KillLeftoverProcesses(id) }
-func (a *App) PullProfile(id string) error     { return a.store.PullProfile(id) }
+func (a *App) PullProfile(id string) error                  { return a.store.PullProfile(id) }
 
 // RepairCloud (修复云端) force-uploads the local copy, sending every chunk the server lacks.
 func (a *App) RepairCloud(id string) (CloudRepairResult, error) {
@@ -613,7 +614,7 @@ func (a *App) RepairGlobal() (CloudRepairResult, error) { return a.store.RepairG
 
 // CheckCloud reports whether every chunk of the profile's cloud copy is on the server.
 func (a *App) CheckCloud(id string) (CloudCheck, error) { return a.store.CheckCloud(id) }
-func (a *App) ListCloud() ([]cloudMeta, error) { return a.store.ListCloud() }
+func (a *App) ListCloud() ([]cloudMeta, error)          { return a.store.ListCloud() }
 
 func (a *App) DataDir() string { return appDataDir() }
 
