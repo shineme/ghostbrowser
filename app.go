@@ -28,6 +28,10 @@ func (a *App) startup(ctx context.Context) {
 	a.store = NewStore()
 	userLib.open(a.store.dir)
 	env.emit = func(s EnvStatus) { wruntime.EventsEmit(a.ctx, "env:setup", s) }
+	nexMgr.mu.Lock()
+	nexMgr.emit = func(p NexProgress) { wruntime.EventsEmit(a.ctx, "nex:kernel", p) }
+	nexMgr.mu.Unlock()
+	nexAutoNotify = func(msg string) { wruntime.EventsEmit(a.ctx, "nex:auto", msg) }
 	// The EXE ships alone: install the custom Chromium and fingerprint kit on
 	// first run, then point the store at whatever ended up on disk.
 	st := applyToSettings(a.store.GetSettings())
@@ -96,6 +100,16 @@ func (a *App) saveProfile(p Profile) (Profile, error) {
 			p.Fingerprint.DeviceType = "desktop"
 		}
 		return a.store.PutProfile(p), nil
+	}
+	if p.Kernel == "nexcore" && nexOK(p.Fingerprint) { // NexBrowser kernel: switches only, no native template
+		p.Native = nil
+		if p.Fingerprint.UserAgent == "" {
+			p.Fingerprint = a.store.nexFingerprint(p.Fingerprint.DeviceType, p.Fingerprint.OS)
+		}
+		return a.store.PutProfile(p), nil
+	}
+	if p.Kernel == "nexcore" { // phones, tablets, Linux…: the open-source kernel
+		p.Kernel = "chromium"
 	}
 	chromium := p.useChromium()
 	if chromium {
@@ -1438,6 +1452,9 @@ func (a *App) FirefoxDownloadPage() { wruntime.BrowserOpenURL(a.ctx, firefoxDown
 // "firefox" creates desktop / laptop Firefox environments, anything else
 // behaves exactly like CreateTypedProfiles.
 func (a *App) CreateTypedProfilesKernel(prefix, devType, osName string, count int, proxyID, group, kernel string) []Profile {
+	if kernel == "nexcore" && nexOK(Fingerprint{OS: osName, DeviceType: devType}) {
+		return a.createNexProfiles(prefix, devType, osName, count, proxyID, group)
+	}
 	if kernel != "firefox" {
 		return a.CreateTypedProfiles(prefix, devType, osName, count, proxyID, group)
 	}
@@ -1643,4 +1660,23 @@ func (a *App) RefreshCatalog() CatalogState {
 // MarkAnnouncementsRead marks announcements as read.
 func (a *App) MarkAnnouncementsRead(ids []string) CatalogState {
 	return catalogs.MarkRead(a.store.dir, ids)
+}
+
+func (a *App) createNexProfiles(prefix, devType, osName string, count int, proxyID, group string) []Profile {
+	if count < 1 {
+		count = 1
+	}
+	out := []Profile{}
+	for i := 1; i <= count; i++ {
+		name := prefix
+		if count > 1 {
+			name = prefix + "-" + itoa(i)
+		}
+		p := Profile{Name: name, Group: group, ProxyID: proxyID, Storage: "local", Kernel: "nexcore"}
+		p.Fingerprint = a.store.nexFingerprint(devType, osName)
+		np := a.store.PutProfile(p)
+		a.store.auditNamed("ui", "profile.create", np.ID, np.Name, nil, devType+"/"+osName+"/nexcore")
+		out = append(out, np)
+	}
+	return out
 }

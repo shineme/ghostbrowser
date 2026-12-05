@@ -10,6 +10,7 @@ import { GuardPane, LaunchPane, seedShort } from './FpControls';
 import { FpCheckProfilePane } from './FpCheck';
 import { SyncContentProfileField } from './SyncContent';
 import { KernelMissingNotice } from './KernelInstall';
+import { NexArgsPreview, NexFpPane, NexKernelInfo, NexVersionChip } from './NexKernel';
 import { FoxIcon, FirefoxMissingNotice, FirefoxFpPane, FirefoxFontPane, FirefoxGuardPane, FirefoxLaunchPane, useFirefoxInfo, ffVersionLabel } from './FirefoxKernel';
 import { DEVICE_TYPES, TRUST, devType, osName, osVerLabel, needsOpen, uaOSOf } from './devices';
 
@@ -18,6 +19,10 @@ const EMPTY_CAT: FPCatalog = { osVersions: [], browserMajors: [], userAgents: []
 // Keep the current value visible even when it is outside the catalog (e.g. an imported profile).
 const opt = <T,>(list: T[], cur: T): T[] => (cur === '' || cur === undefined || cur === null || list.includes(cur)) ? list : [cur, ...list];
 
+
+// The kernel a profile keeps after its OS or device type changes.
+const keepKernel = (k: string, os: string, t: string) =>
+  k === 'nexcore' && (t === 'desktop' || t === 'laptop') && (os === 'windows' || os === 'macos') ? 'nexcore' : needsOpen(os, t) ? 'chromium' : k;
 
 export const ProfileDrawer: React.FC<{
   profile: Profile | null; proxies: Proxy[]; onClose: () => void; onSaved: () => void;
@@ -122,9 +127,11 @@ export const ProfileDrawer: React.FC<{
   const dtInfo = DEVICE_TYPES.find(d => d.id === dt)!;
   const firefox = (p as any).kernel === 'firefox';
   const [ffInfo] = useFirefoxInfo(firefox);
-  const forcedOpen = !firefox && needsOpen(fp.os, dt);
-  const openKernel = !firefox && (forcedOpen || (p as any).kernel === 'chromium');
   const desk = dt === 'desktop' || dt === 'laptop';
+  const nexAllowed = desk && (fp.os === 'windows' || fp.os === 'macos');
+  const nex = !firefox && nexAllowed && (p as any).kernel === 'nexcore';
+  const forcedOpen = !firefox && !nex && needsOpen(fp.os, dt);
+  const openKernel = !firefox && !nex && (forcedOpen || (p as any).kernel === 'chromium');
   const loadPresets = () => api.DevicePresetsByType(dt, fp.os).then(d => setDevices(d || [])).catch(() => setDevices([]));
   useEffect(() => {
     api.GPUOptions(fp.os).then(setGpus);
@@ -133,15 +140,20 @@ export const ProfileDrawer: React.FC<{
     api.ScreenOptions(fp.os).then(setScreens);
   }, [fp.os, dt]);
 
-  const native = !!(p as any).native && !openKernel && !firefox;
+  const native = !!(p as any).native && !openKernel && !firefox && !nex;
   // Firefox: desktop only; strict mode and "language follows IP" exclude each other.
-  const setKernel = (k: string) => setP(s => ({ ...s, kernel: k, ...(k === 'firefox' ? { native: undefined } : {}), ...(k === 'firefox' && (s.fingerprint as any).ffStrict ? { fingerprint: { ...s.fingerprint, languageFromIP: false, timezoneFromIP: false } } : {}) } as any));
+  const setKernel = (k: string) => {
+    if ((p as any).lastRun > 0 && k !== ((p as any).kernel || '')) toast('这个环境已经用其他内核启动过：不同内核版本共用同一份数据目录，可能导致配置损坏，建议重要环境先克隆再切换', 'warn');
+    if (k === 'nexcore') api.NexFingerprint(dt, fp.os).then((f: any) => { if (!fp.webglRenderer || fp.os === 'windows') setFP({ webglVendor: f.webglVendor, webglRenderer: f.webglRenderer }); }).catch(() => {});
+    setKernelRaw(k);
+  };
+  const setKernelRaw = (k: string) => setP(s => ({ ...s, kernel: k, ...(k === 'firefox' || k === 'nexcore' ? { native: undefined } : {}), ...(k === 'firefox' && (s.fingerprint as any).ffStrict ? { fingerprint: { ...s.fingerprint, languageFromIP: false, timezoneFromIP: false } } : {}) } as any));
   const changeType = async (t: string) => {
     const info = DEVICE_TYPES.find(d => d.id === t)!;
     const os = info.oses.includes(fp.os) ? fp.os : info.oses[0];
     const f: any = await api.NewDeviceFingerprint(t, os);
     setDevice('');
-    setP(s => ({ ...s, fingerprint: { ...f, deviceType: t }, kernel: needsOpen(os, t) ? 'chromium' : (s as any).kernel } as any));
+    setP(s => ({ ...s, fingerprint: { ...f, deviceType: t }, kernel: keepKernel((s as any).kernel, os, t) } as any));
     setFlash(x => x + 1);
   };
   const applyDevice = (id: string) => {
@@ -174,8 +186,8 @@ export const ProfileDrawer: React.FC<{
   const setMajor = (m: string) => setFP({ browserVersion: m, userAgent: cat.userAgents.find(u => u.includes(`Chrome/${m}.`)) || fp.userAgent });
   const setUA = (ua: string) => { const m = /Chrome\/(\d+)\./.exec(ua); setFP({ userAgent: ua, ...(m ? { browserVersion: m[1] } : {}) }); };
   const setVendor = (v: string) => { const g = cat.gpus.find(x => x.vendor === v); setFP({ webglVendor: v, webglRenderer: g ? g.renderer : fp.webglRenderer }); };
-  const regen = async () => { const f: any = native ? await api.NewFingerprint('windows') : await api.NewDeviceFingerprint(dt, fp.os); setDevice(''); setFP({ ...f, deviceType: dt }); setFlash(x => x + 1); toast('已生成新指纹'); };
-  const changeOS = async (os: string) => { const f: any = await api.NewDeviceFingerprint(dt, os); setDevice(''); setP(s => ({ ...s, fingerprint: { ...f, deviceType: dt }, kernel: needsOpen(os, dt) ? 'chromium' : (s as any).kernel } as any)); setFlash(x => x + 1); };
+  const regen = async () => { const f: any = native ? await api.NewFingerprint('windows') : nex ? await api.NexFingerprint(dt, fp.os) : await api.NewDeviceFingerprint(dt, fp.os); setDevice(''); setFP({ ...f, deviceType: dt }); setFlash(x => x + 1); toast('已生成新指纹'); };
+  const changeOS = async (os: string) => { const nx = (p as any).kernel === 'nexcore' && desk && (os === 'windows' || os === 'macos'); const f: any = nx ? await api.NexFingerprint(dt, os) : await api.NewDeviceFingerprint(dt, os); setDevice(''); setP(s => ({ ...s, fingerprint: { ...f, deviceType: dt }, kernel: keepKernel((s as any).kernel, os, dt) } as any)); setFlash(x => x + 1); };
   const touchOpts = dt === 'phone' || dt === 'tablet' || dt === 'foldable' ? [5, 10] : (dt === 'laptop' && fp.os === 'windows') || dt === 'chromebook' ? [0, 10] : [0];
 
   const save = async () => {
@@ -269,7 +281,8 @@ export const ProfileDrawer: React.FC<{
               <span className="sub" style={{ margin: 0 }}>内核</span>
               {forcedOpen && !desk
                 ? <span className="kchip"><Icon.cpu s={13} /> 开源内核（Chromium）<small>{`${dtInfo.name}只能用开源内核`}</small></span>
-                : <Segmented className="compact kseg" value={firefox ? 'firefox' : openKernel ? 'chromium' : ''} onChange={setKernel} items={[...(forcedOpen ? [] : [['', '定制内核'] as [string, string]]), ['chromium', forcedOpen ? `开源内核（${osName(fp.os)} 必需）` : '开源内核'], ['firefox', 'Firefox', <FoxIcon s={13} />]]} />}
+                : <Segmented className="compact kseg" value={firefox ? 'firefox' : nex ? 'nexcore' : openKernel ? 'chromium' : ''} onChange={setKernel} items={[...(needsOpen(fp.os, dt) ? [] : [['', '定制内核'] as [string, string]]), ...(nexAllowed ? [['nexcore', 'NexCore', <Icon.bolt s={13} />] as [string, string, React.ReactNode]] : []), ['chromium', needsOpen(fp.os, dt) && !nexAllowed ? `开源内核（${osName(fp.os)} 必需）` : '开源内核'], ['firefox', 'Firefox', <FoxIcon s={13} />]]} />}
+              {nex && <NexVersionChip />}
               {firefox && <span className={`ff-vchip ${ffInfo && !ffInfo.path ? 'miss' : ''}`} title={ffInfo?.path || ''}>{ffVersionLabel(ffInfo)}</span>}
             </div>
             {firefox && <div className="sub" style={{ margin: '-4px 0 12px' }}>用本机的 Mozilla Firefox 启动，独立配置目录；指纹通过 Firefox 偏好设置（user.js）和时区环境变量实现，通过 WebDriver BiDi 控制。只支持桌面设备。</div>}
@@ -278,6 +291,8 @@ export const ProfileDrawer: React.FC<{
             {!firefox && <>
             {openKernel && <div className="sub" style={{ margin: '-4px 0 12px' }}>{dt === 'desktop' || dt === 'laptop' || dt === 'chromebook' ? '用 CDP 设置 UA、UA-CH、时区和语言，页面脚本补上显卡、屏幕、噪声和字体。' : '用 Chrome 开发者工具同款的设备模拟：UA 与 UA-CH、视口、DPR、触控、屏幕方向，页面脚本补上显卡、噪声和字体。'}{dt === 'tv' ? ' 电视浏览器的内核版本较老，和当前内核的特性不一致。' : ''}</div>}
             {openKernel && <KernelMissingNotice />}
+            {nex && <NexKernelInfo />}
+            {nex && <NexFpPane fp={fp as any} setFP={setFP as any} />}
             {native && <div className="sub" style={{ marginBottom: 12 }}>原生模板 {p.native?.templateKey} · 配置 {p.native?.sourceConfigId}。以下项目会写入 startInfo，高级参数通过启动 JSON 管理。</div>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
               <button className="btn sm" onClick={regen}><Icon.dice s={14} /> {native ? '加载默认模板值' : '重新随机'}</button>
@@ -348,8 +363,8 @@ export const ProfileDrawer: React.FC<{
             </Field></>}
           </div>}
 
-          {tab === 'guard' && <div className="tabpane">{firefox ? <FirefoxGuardPane fp={fp as any} setFP={setFP as any} /> : <GuardPane fp={fp as any} setFP={setFP as any} open={openKernel} onRegenSeed={regenSeed} />}</div>}
-          {tab === 'launch' && <div className="tabpane"><FpCheckProfilePane p={p} setP={setP as any} />{firefox ? <FirefoxLaunchPane fp={fp as any} setFP={setFP as any} /> : <LaunchPane fp={fp as any} setFP={setFP as any} open={openKernel} />}</div>}
+          {tab === 'guard' && <div className="tabpane">{firefox ? <FirefoxGuardPane fp={fp as any} setFP={setFP as any} /> : <GuardPane fp={fp as any} setFP={setFP as any} open={openKernel} nex={nex} onRegenSeed={regenSeed} />}</div>}
+          {tab === 'launch' && <div className="tabpane"><FpCheckProfilePane p={p} setP={setP as any} />{firefox ? <FirefoxLaunchPane fp={fp as any} setFP={setFP as any} /> : <><LaunchPane fp={fp as any} setFP={setFP as any} open={openKernel} nex={nex} />{nex && <NexArgsPreview profile={p as any} />}</>}</div>}
         </div>
 
         <div className="dfoot">

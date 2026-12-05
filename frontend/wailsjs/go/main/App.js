@@ -933,3 +933,39 @@ export function WorkflowRun(arg1) {
 export function WorkflowRuns(arg1) {
   return window['go']['main']['App']['WorkflowRuns'](arg1);
 }
+
+export function NexKernelState() {
+  return window['go']['main']['App']['NexKernelState']();
+}
+
+export function NexKernelRefresh() {
+  return window['go']['main']['App']['NexKernelRefresh']();
+}
+
+export function NexKernelDownload(arg1,arg2) {
+  return window['go']['main']['App']['NexKernelDownload'](arg1,arg2);
+}
+
+export function NexKernelCancel() {
+  return window['go']['main']['App']['NexKernelCancel']();
+}
+
+export function NexKernelDelete(arg1,arg2) {
+  return window['go']['main']['App']['NexKernelDelete'](arg1,arg2);
+}
+
+export function NexChooseRuntime() {
+  return window['go']['main']['App']['NexChooseRuntime']();
+}
+
+export function NexGPUs() {
+  return window['go']['main']['App']['NexGPUs']();
+}
+
+export function NexFingerprint(arg1,arg2) {
+  return window['go']['main']['App']['NexFingerprint'](arg1,arg2);
+}
+
+export function PreviewLaunchArgs(arg1) {
+  return window['go']['main']['App']['PreviewLaunchArgs'](arg1);
+}

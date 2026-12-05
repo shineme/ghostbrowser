@@ -1,4 +1,52 @@
 export namespace main {
+	export class NexGPU {
+	    vendor: string;
+	    renderer: string;
+	    model: string;
+	    pci: string;
+	    year: number;
+	    static createFrom(source: any = {}) { return new NexGPU(source); }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.vendor = source["vendor"]; this.renderer = source["renderer"]; this.model = source["model"]; this.pci = source["pci"]; this.year = source["year"];
+	    }
+	}
+	export class NexProgress {
+	    running!: boolean;
+	    coreType!: string;
+	    major!: string;
+	    stage!: string;
+	    pct!: number;
+	    done!: number;
+	    total!: number;
+	    mirror?: string;
+	    error?: string;
+	    static createFrom(source: any = {}) { return new NexProgress(source); }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        Object.assign(this, source);
+	    }
+	}
+	export class NexKernelState {
+	    runtime!: string;
+	    runtimeAuto!: boolean;
+	    channel!: string;
+	    major!: string;
+	    active!: string;
+	    version!: string;
+	    kernels!: any[];
+	    belowLine!: boolean;
+	    line?: string;
+	    online!: boolean;
+	    error?: string;
+	    progress!: NexProgress;
+	    static createFrom(source: any = {}) { return new NexKernelState(source); }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        Object.assign(this, source);
+	    }
+	}
+
 	
 	export class Announcement {
 	    id: string;
@@ -1056,6 +1104,11 @@ export namespace main {
 	    ffWebglOff?: boolean;
 	    ffUaOverride?: boolean;
 	    gpc?: boolean;
+	    nexUaMode?: string;
+	    nexStorageQuota?: number;
+	    nexTaskbarHeight?: number;
+	    nexSapiVoices?: boolean;
+	    nexFontMetrics?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Fingerprint(source);
@@ -1125,6 +1178,11 @@ export namespace main {
 	        this.ffWebglOff = source["ffWebglOff"];
 	        this.ffUaOverride = source["ffUaOverride"];
 	        this.gpc = source["gpc"];
+	        this.nexUaMode = source["nexUaMode"];
+	        this.nexStorageQuota = source["nexStorageQuota"];
+	        this.nexTaskbarHeight = source["nexTaskbarHeight"];
+	        this.nexSapiVoices = source["nexSapiVoices"];
+	        this.nexFontMetrics = source["nexFontMetrics"];
 	    }
 	}
 	export class FirefoxInfo {
@@ -2304,6 +2362,11 @@ export namespace main {
 	    kernelPath: string;
 	    kernelMode: string;
 	    chromiumPath: string;
+	    nexRuntime?: string;
+	    nexChannel?: string;
+	    nexMajor?: string;
+	    nexDriverVer?: boolean;
+	    nexSearchEngine?: string;
 	    profilesDir: string;
 	    apiPort: number;
 	    apiEnabled: boolean;
@@ -2351,6 +2414,11 @@ export namespace main {
 	        this.kernelPath = source["kernelPath"];
 	        this.kernelMode = source["kernelMode"];
 	        this.chromiumPath = source["chromiumPath"];
+	        this.nexRuntime = source["nexRuntime"];
+	        this.nexChannel = source["nexChannel"];
+	        this.nexMajor = source["nexMajor"];
+	        this.nexDriverVer = source["nexDriverVer"];
+	        this.nexSearchEngine = source["nexSearchEngine"];
 	        this.profilesDir = source["profilesDir"];
 	        this.apiPort = source["apiPort"];
 	        this.apiEnabled = source["apiEnabled"];

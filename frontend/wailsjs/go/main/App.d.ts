@@ -467,3 +467,21 @@ export function ValidateWorkflow(arg1:main.Workflow):Promise<Array<main.RpaIssue
 export function WorkflowRun(arg1:string):Promise<main.RpaRun>;
 
 export function WorkflowRuns(arg1:string):Promise<Array<main.RpaRun>>;
+
+export function NexKernelState():Promise<main.NexKernelState>;
+
+export function NexKernelRefresh():Promise<main.NexKernelState>;
+
+export function NexKernelDownload(arg1:string,arg2:string):Promise<main.NexProgress>;
+
+export function NexKernelCancel():Promise<void>;
+
+export function NexKernelDelete(arg1:string,arg2:string):Promise<void>;
+
+export function NexChooseRuntime():Promise<string>;
+
+export function NexGPUs():Promise<Array<main.NexGPU>>;
+
+export function NexFingerprint(arg1:string,arg2:string):Promise<main.Fingerprint>;
+
+export function PreviewLaunchArgs(arg1:main.Profile):Promise<Array<string>>;

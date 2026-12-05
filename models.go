@@ -74,6 +74,13 @@ type Fingerprint struct {
 	FFWebGLOff       bool `json:"ffWebglOff,omitempty"`       // webgl.disabled
 	FFUAOverride     bool `json:"ffUaOverride,omitempty"`     // write general.useragent.override = UserAgent
 	GPC              bool `json:"gpc,omitempty"`              // Global Privacy Control
+
+	// ---- NexBrowser kernel (Profile.Kernel == "nexcore", nexcore.go) ----
+	NexUAMode        string `json:"nexUaMode,omitempty"`        // "" = kernel builds UA + Client Hints | custom = --user-agent
+	NexStorageQuota  int    `json:"nexStorageQuota,omitempty"`  // GB, 0 = derived from the seed
+	NexTaskbarHeight int    `json:"nexTaskbarHeight,omitempty"` // px, 0 = 48 (Windows) / none (macOS)
+	NexSapiVoices    *bool  `json:"nexSapiVoices,omitempty"`    // nil = on for Windows
+	NexFontMetrics   *bool  `json:"nexFontMetrics,omitempty"`   // nil = on for Windows
 }
 
 type Proxy struct {
@@ -183,8 +190,17 @@ func needsOpenKernel(fp Fingerprint) bool {
 }
 
 func (p *Profile) useChromium() bool {
-	return p.Kernel != "firefox" && (p.Kernel == "chromium" || needsOpenKernel(p.Fingerprint))
+	return p.Kernel != "firefox" && !p.useNex() && (p.Kernel == "chromium" || needsOpenKernel(p.Fingerprint))
 }
+
+// nexOK: the NexBrowser kernel only carries Windows and macOS desktop profiles.
+func nexOK(fp Fingerprint) bool {
+	t := fp.DeviceType
+	return (fp.OS == "windows" || fp.OS == "macos") && (t == "" || t == "desktop" || t == "laptop")
+}
+
+// useNex: the NexBrowser kernel (nexcore.go).
+func (p *Profile) useNex() bool { return p.Kernel == "nexcore" && nexOK(p.Fingerprint) }
 
 // useFirefox: the Firefox kernel (desktop only).
 func (p *Profile) useFirefox() bool { return p.Kernel == "firefox" }
@@ -194,6 +210,12 @@ type Settings struct {
 	KernelPath      string `json:"kernelPath"`
 	KernelMode      string `json:"kernelMode"`   // always undetectable
 	ChromiumPath    string `json:"chromiumPath"` // open-source kernel: Chromium / Chrome / your own build ("" = auto-detect)
+	// NexBrowser kernel (nexcore.go)
+	NexRuntime      string `json:"nexRuntime,omitempty"`      // nex-runtime dir ("" = auto: NexBrowser's, else our own)
+	NexChannel      string `json:"nexChannel,omitempty"`      // chrome | nexcore ("" = chrome)
+	NexMajor        string `json:"nexMajor,omitempty"`        // kernel major for launches ("" = newest installed)
+	NexDriverVer    bool   `json:"nexDriverVer,omitempty"`    // keep the driver version in ANGLE strings
+	NexSearchEngine string `json:"nexSearchEngine,omitempty"` // --fingerprint-search-engine ("" = not passed)
 	ProfilesDir     string `json:"profilesDir"`
 	APIPort         int    `json:"apiPort"`
 	APIEnabled      bool   `json:"apiEnabled"`
