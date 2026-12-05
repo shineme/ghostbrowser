@@ -168,6 +168,8 @@ type KernelManager struct {
 	cacheAt time.Time
 	// 下载进度回调（percent, stage, downloaded, total）。
 	OnProgress func(major string, percent float64, stage string, downloaded, total int64)
+	// OnMirror reports the mirror the download picked.
+	OnMirror func(url string)
 }
 
 func NewKernelManager(paths Paths) *KernelManager {
@@ -546,6 +548,9 @@ func (k *KernelManager) Download(ctx context.Context, entry CoreEntry, probeMirr
 	}
 
 	pick := PickMirror(ctx, urls, probeMirror)
+	if k.OnMirror != nil {
+		k.OnMirror(pick)
+	}
 	k.progress(major, 0, "downloading", 0, 0)
 	if err := k.downloadFile(ctx, pick, archive, func(done, total int64) {
 		pct := 0.0

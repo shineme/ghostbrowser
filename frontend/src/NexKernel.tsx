@@ -83,6 +83,7 @@ export const NexKernelCard: React.FC<{ s: any; apply: (patch: any) => Promise<vo
         {st && !st.online && !busy && <span className="sub" style={{ margin: 0 }}>官方清单暂时连不上，只显示本地内核</span>}
       </div>
 
+      {p?.running && p.coreType !== ch && <div className="notice nex-note"><Icon.download s={14} /><span className="grow">正在下载 {p.coreType === 'nexcore' ? 'NexCore 特调' : 'Chrome 通道'} {p.major}（{STAGE[p.stage] || p.stage} {Math.round(p.pct || 0)}%），一次只下载一个内核，完成后再下载这里的版本。</span><button className="btn sm ghost" onClick={() => (api as any).NexKernelCancel()}>取消</button></div>}
       {st?.belowLine && st.line && <div className="notice warn"><Icon.alert /><span className="grow">当前内核 {st.active} 低于官方强制最低版本 {st.line}，建议升级。</span></div>}
 
       <div className="nex-list">
@@ -98,7 +99,7 @@ export const NexKernelCard: React.FC<{ s: any; apply: (patch: any) => Promise<vo
             <Pill k={k} active={k.installed && st?.active === k.major && st?.channel === ch} />
             <div className="nex-act">
               {mine ? <button className="btn sm ghost" onClick={() => (api as any).NexKernelCancel()}>取消</button>
-                : !k.installed ? <button className="btn sm primary" disabled={!!p?.running || !k.available} onClick={() => download(k.major)}><Icon.download s={13} /> 下载</button>
+                : !k.installed ? <button className="btn sm primary" disabled={!!p?.running || !k.available} title={p?.running ? `正在下载 ${p.coreType === 'nexcore' ? 'NexCore' : 'Chrome'} ${p.major}，完成后再试` : !k.available ? '官方清单里没有这个版本' : ''} onClick={() => download(k.major)}><Icon.download s={13} /> 下载</button>
                   : <button className="btn sm ghost" disabled={!!k.inUse} title={k.inUse ? '有环境正在用这个内核，关闭后再卸载' : ''} onClick={() => del(k)}><Icon.trash s={13} /> 卸载</button>}
             </div>
             {mine && <div className="nex-prog">

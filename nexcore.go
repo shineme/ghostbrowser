@@ -83,6 +83,17 @@ func (m *nexManager) manager(st Settings) *nexcore.KernelManager {
 	if m.km == nil || m.root != root {
 		m.km = nexcore.NewKernelManager(nexcore.Paths{Runtime: root, Tmp: filepath.Join(root, ".ghost-tmp")})
 		m.root = root
+		m.km.OnMirror = func(u string) {
+			if i := strings.Index(u, "://"); i >= 0 {
+				u = u[i+3:]
+			}
+			if i := strings.IndexByte(u, '/'); i > 0 {
+				u = u[:i]
+			}
+			m.mu.Lock()
+			m.prog.Mirror = u
+			m.mu.Unlock()
+		}
 		m.km.OnProgress = func(major string, pct float64, stage string, done, total int64) {
 			m.mu.Lock()
 			m.prog.Major, m.prog.Pct, m.prog.Stage, m.prog.Done, m.prog.Total = major, pct, stage, done, total
