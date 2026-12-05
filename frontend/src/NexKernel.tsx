@@ -64,7 +64,7 @@ export const NexKernelCard: React.FC<{ s: any; apply: (patch: any) => Promise<vo
   const pick = async () => { const d = await (api as any).NexChooseRuntime(); if (d) await save({ nexRuntime: d }); refresh(); };
   const majors = installed.map(k => k.major);
   return (
-    <div className="panel pad setting-card spot rise nex-card" style={{ ['--i' as any]: index }}>
+    <div id="nex-card" className="panel pad setting-card spot rise nex-card" style={{ ['--i' as any]: index }}>
       <div className="head"><span className="ic"><Icon.bolt /></span><div><h4>NexBrowser 内核</h4><span>Windows / macOS 桌面环境可选，指纹全部由内核命令行开关实现，不注入页面脚本</span></div>
         <span className={`badge ${st?.active ? (st.belowLine ? 'warn' : 'ok') : 'unknown'}`} style={{ marginLeft: 'auto' }}><span className="d" />{st?.active ? `${st.version || st.active}${st.belowLine ? ' · 低于强制线' : ''}` : '未安装'}</span>
       </div>

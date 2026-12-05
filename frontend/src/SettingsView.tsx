@@ -14,6 +14,15 @@ import { SyncContentSetting } from './SyncContent';
 import { GatewaySettingsCard } from './Gateway';
 import { applyTheme, normTheme, ThemeID } from './theme';
 
+type STab = 'general' | 'kernel' | 'network' | 'data' | 'sync' | 'check';
+type KSub = 'custom' | 'open' | 'nex' | 'firefox';
+// Which tab (and kernel sub tab) holds a card that other views jump to via gb:goto-settings.
+const TARGETS: Record<string, [STab, KSub?]> = {
+  'theme-card': ['general'], 'settings-core': ['network'], 'gateway-card': ['network'], 'fpcheck-card': ['check'],
+  'ff-card': ['kernel', 'firefox'], 'nex-card': ['kernel', 'nex'],
+};
+const LS_TAB = 'gb.settings.tab', LS_KSUB = 'gb.settings.ksub';
+
 const mb = (b: number) => b ? `${(b / 1048576).toFixed(b > 1e8 ? 0 : 1)} MB` : '';
 
 export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings) => void }> = ({ settings, onSaved }) => {
@@ -21,6 +30,16 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
   const [s, setS] = useState<Settings>({ ...settings });
   const [testing, setTesting] = useState(false);
   const set = (patch: Partial<Settings>) => setS(v => ({ ...v, ...patch }));
+  const initT = TARGETS[(window as any).__gbSettingsTarget || ''];
+  const [tab, setTab] = useState<STab>(() => initT?.[0] || (localStorage.getItem(LS_TAB) as STab) || 'general');
+  const [ksub, setKsubS] = useState<KSub>(() => initT?.[1] || (localStorage.getItem(LS_KSUB) as KSub) || 'custom');
+  const goTab = (t: STab) => { setTab(t); localStorage.setItem(LS_TAB, t); document.querySelector('.st-body')?.scrollIntoView({ block: 'start' }); };
+  const setKsub = (k: KSub) => { setTab('kernel'); setKsubS(k); localStorage.setItem(LS_KSUB, k); localStorage.setItem(LS_TAB, 'kernel'); };
+  useEffect(() => {
+    (window as any).__gbSettingsTarget = '';
+    const f = (e: any) => { const t = TARGETS[e.detail || '']; if (!t) return; goTab(t[0]); if (t[1]) setKsub(t[1]); };
+    window.addEventListener('gb:goto-settings', f); return () => window.removeEventListener('gb:goto-settings', f);
+  }, []);
 
   const [defaultKernel, setDefaultKernel] = useState('');
   const [autoChromium, setAutoChromium] = useState('');
@@ -60,8 +79,27 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
   };
   const THEMES: [ThemeID, string, string][] = [['dark', '暗色', '黑色卡片 · 石墨舞台'], ['gray', '灰色', '深空灰 · 柔和对比'], ['light', '亮色', '白色卡片 · 瓷白舞台']];
 
+  const TABS: { id: STab; label: string; hint: string; icon: React.ReactNode }[] = [
+    { id: 'general', label: '常规', hint: '外观 · 更新 · 默认浏览器', icon: <Icon.sparkles s={16} /> },
+    { id: 'kernel', label: '浏览器内核', hint: '定制 · 开源 · Nex · Firefox', icon: <Icon.cpu s={16} /> },
+    { id: 'network', label: '代理与网络', hint: '代理商 · mihomo · 检测', icon: <Icon.globe s={16} /> },
+    { id: 'data', label: '数据与 API', hint: '数据目录 · 本地自动化', icon: <Icon.terminal s={16} /> },
+    { id: 'sync', label: '云端同步', hint: '服务器 · 加密 · 会话', icon: <Icon.cloud s={16} /> },
+    { id: 'check', label: '指纹检测', hint: '启动后自动打开检测页', icon: <Icon.fingerprint s={16} /> },
+  ];
+  const KSUBS: [KSub, string][] = [['custom', '定制 Chromium'], ['open', '开源内核'], ['nex', 'NexBrowser'], ['firefox', 'Firefox']];
+  const dirty = JSON.stringify({ ...s, theme: '' }) !== JSON.stringify({ ...settings, theme: '' });
+
   return (
-    <div style={{ maxWidth: 780 }}>
+    <div className="st-wrap">
+      <nav className="st-nav" aria-label="设置分类">
+        {TABS.map(t => <button key={t.id} type="button" className={`st-tab ${tab === t.id ? 'on' : ''}`} onClick={() => goTab(t.id)} aria-current={tab === t.id}>
+          <span className="st-ic">{t.icon}</span><span className="st-tx"><b>{t.label}</b><small>{t.hint}</small></span>
+        </button>)}
+        <div className="st-dev num">DEVICE {s.deviceId}</div>
+      </nav>
+      <div className="st-body" key={tab}>
+        {tab === 'general' && <>
       <div className="panel pad setting-card spot rise" style={{ ['--i' as any]: 0 }} id="theme-card">
         <div className="head"><span className="ic"><Icon.sparkles /></span><div><h4>外观</h4><span>选好立即生效，随设置同步到其他设备</span></div></div>
         <div className="theme-pick">
@@ -71,11 +109,17 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
           </button>)}
         </div>
       </div>
+      <AppShellSettings s={s} set={set} index={1} />
+      <DefaultBrowserCard index={2} />
+        </>}
+        {tab === 'kernel' && <>
+          <div className="st-sub" role="tablist">{KSUBS.map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={ksub === id} className={ksub === id ? 'on' : ''} onClick={() => setKsub(id)}>{name}</button>)}</div>
+          {ksub === 'custom' && <>
       <div className="panel pad setting-card spot rise" style={{ ['--i' as any]: 0 }}>
         <div className="head"><span className="ic"><Icon.cpu /></span><div><h4>浏览器内核</h4><span>定制 Chromium + 原生指纹模板</span></div></div>
         <div className="choice">
           <button className="on" onClick={() => set({ kernelMode: 'undetectable' })}><b><Icon.layers s={15} />定制 Chromium<span className="radio" /></b><small>本地指纹库 + 原生模板，环境缺失时自动下载安装</small></button>
-          <button className="ff-tile" onClick={() => document.getElementById('ff-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><b><FoxIcon s={15} />Firefox 内核<span className={`badge ${ffInfo?.path ? 'ok' : 'warn'}`}><span className="d" />{ffInfo ? (ffInfo.path ? ffInfo.version || '已安装' : '未安装') : '检测中…'}</span></b><small>可选：新建环境时在「指纹配置 → 内核」里选择，独立 Firefox 配置目录</small></button>
+          <button className="ff-tile" onClick={() => setKsub('firefox')}><b><FoxIcon s={15} />Firefox 内核<span className={`badge ${ffInfo?.path ? 'ok' : 'warn'}`}><span className="d" />{ffInfo ? (ffInfo.path ? ffInfo.version || '已安装' : '未安装') : '检测中…'}</span></b><small>可选：新建环境时在「指纹配置 → 内核」里选择，独立 Firefox 配置目录</small></button>
         </div>
 
         <div className={`geo-card ${envS?.ready ? '' : envS?.phase === 'failed' ? 'bad' : 'warn'}`}>
@@ -106,6 +150,8 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
         </div>
       </div>
 
+          </>}
+          {ksub === 'open' && <>
       <div className="panel pad setting-card spot rise" style={{ ['--i' as any]: 1 }}>
         <div className="head"><span className="ic"><Icon.phone /></span><div><h4>开源内核</h4><span>手机、平板、折叠屏、Chromebook、电视、Mac 和 Linux 环境用它启动</span></div></div>
         <Field label="chrome.exe 路径" hint={`留空自动检测：${autoChromium || '没找到已安装的 Chromium / Chrome / Edge'}${(s as any).chromiumPath ? (compat?.version ? ` · 已选内核：Chrome ${compat.version}` : '') : compat?.version ? ` · Chrome ${compat.version}` : chromiumMajor ? ` · Chrome ${chromiumMajor}` : ''}`}>
@@ -116,11 +162,24 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
         <div className="sub" style={{ marginTop: 12 }}>指纹通过 CDP 注入，不依赖扩展，Chrome 137 以后的正式版也能用。支持 Chrome 110 及以上，推荐 120 以上的 Chromium 或 Chrome for Testing。UA 里的大版本自动跟随内核。需要保持 GhostBrowser 运行。</div>
       </div>
 
+          </>}
+          {ksub === 'nex' && <>
       <NexKernelCard s={s} index={1} apply={async patch => { const out = await api.SaveSettings({ ...s, ...patch } as any); setS(out); onSaved(out); }} />
-      <GatewaySettingsCard s={s} set={set} index={1} />
-      <CoreCard />
+          </>}
+          {ksub === 'firefox' && <>
       <FirefoxSettingsCard index={2} value={(s as any).firefoxPath || ''} onChange={v => set({ firefoxPath: v } as any)} onInstalled={async path => { const out = await api.SaveSettings({ ...s, firefoxPath: path } as any); setS(out); onSaved(out); }} />
 
+          </>}
+        </>}
+        {tab === 'network' && <>
+      <GatewaySettingsCard s={s} set={set} index={1} />
+      <CoreCard />
+      <div className="panel pad setting-card spot rise" style={{ ['--i' as any]: 0 }}>
+        <div className="head"><span className="ic"><Icon.shield /></span><div><h4>代理检测</h4><span>后台定期检查代理是否可用</span></div></div>
+        <Field label="代理自动检测间隔（分钟）" hint="后台定期检测全部代理，失效的会标红并提示受影响的环境；0 = 关闭"><input type="number" min={0} max={1440} value={s.proxyCheckMins ?? 0} onChange={e => set({ proxyCheckMins: Math.max(0, Math.min(1440, Math.round(+e.target.value || 0))) })} /></Field>
+      </div>
+        </>}
+        {tab === 'data' && <>
       <div className="panel pad setting-card spot rise" style={{ ['--i' as any]: 2 }}>
         <div className="head"><span className="ic"><Icon.terminal /></span><div><h4>数据与本地 API</h4><span>供 Puppeteer / Playwright / Selenium 接管</span></div></div>
         <Field label="环境数据目录">
@@ -136,10 +195,11 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
           </Field>
           <Toggle on={!s.apiKeyOff} onChange={v => set({ apiKeyOff: !v })} label="要求 API Key" hint="关闭后本机任何程序都能直接调用，不建议" />
         </>}
-        <Field label="代理自动检测间隔（分钟）" hint="后台定期检测全部代理，失效的会标红并提示受影响的环境；0 = 关闭"><input type="number" min={0} max={1440} value={s.proxyCheckMins ?? 0} onChange={e => set({ proxyCheckMins: Math.max(0, Math.min(1440, Math.round(+e.target.value || 0))) })} /></Field>
         <div className="kv" style={{ alignItems: 'center', borderBottom: 0 }}><span className="k">默认操作系统</span><span className="v"><select style={{ width: 160 }} value={s.defaultOS} onChange={e => set({ defaultOS: e.target.value })}><option value="windows">Windows</option><option value="macos">macOS</option><option value="linux">Linux</option></select></span></div>
       </div>
 
+        </>}
+        {tab === 'sync' && <>
       <div className="panel pad setting-card spot rise" style={{ ['--i' as any]: 3 }}>
         <div className="head"><span className="ic"><Icon.cloud /></span><div><h4>云端同步</h4><span>你的 VPS + PHP，端到端加密</span></div></div>
         <Field label="同步服务器地址" hint="填 ghostsync.php 的完整网址（单文件 PHP，无需伪静态）"><input type="text" value={s.syncServer} onChange={e => set({ syncServer: e.target.value })} placeholder="https://你的域名/ghostsync.php" />
@@ -163,16 +223,16 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
         <button className="btn" onClick={test} disabled={testing}><Icon.refresh s={14} /> {testing ? '测试中…' : '测试连接'}</button>
       </div>
 
-      <FpCheckSettingsCard s={s} set={set} index={4} />
-
-      <AppShellSettings s={s} set={set} index={4} />
-
-      <DefaultBrowserCard index={5} />
-
-      <div style={{ display: 'flex', gap: 10 }}>
-        <button className="btn primary" onClick={save}><Icon.check s={15} /> 保存设置</button>
-        <div className="spacer" style={{ flex: 1 }} />
-        <span className="sub num" style={{ alignSelf: 'center', color: 'var(--txt-3)', fontSize: 11.5 }}>DEVICE {s.deviceId}</span>
+        </>}
+        {tab === 'check' && <>
+      <FpCheckSettingsCard s={s} set={set} index={0} />
+        </>}
+        <div className={`st-save ${dirty ? 'dirty' : ''}`}>
+          <span className="sub">{dirty ? '有未保存的修改（切换分类不会丢失）' : '外观与内核下载即时生效，其余修改需保存'}</span>
+          <div className="spacer" style={{ flex: 1 }} />
+          {dirty && <button className="btn ghost" onClick={() => setS({ ...settings })}>撤销</button>}
+          <button className="btn primary" onClick={save}><Icon.check s={15} /> 保存设置</button>
+        </div>
       </div>
     </div>
   );
