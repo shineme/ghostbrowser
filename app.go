@@ -28,6 +28,10 @@ func (a *App) startup(ctx context.Context) {
 	a.store = NewStore()
 	userLib.open(a.store.dir)
 	env.emit = func(s EnvStatus) { wruntime.EventsEmit(a.ctx, "env:setup", s) }
+	nexMgr.mu.Lock()
+	nexMgr.emit = func(p NexProgress) { wruntime.EventsEmit(a.ctx, "nex:kernel", p) }
+	nexMgr.mu.Unlock()
+	nexAutoNotify = func(msg string) { wruntime.EventsEmit(a.ctx, "nex:auto", msg) }
 	// The EXE ships alone: install the custom Chromium and fingerprint kit on
 	// first run, then point the store at whatever ended up on disk.
 	st := applyToSettings(a.store.GetSettings())

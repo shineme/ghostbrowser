@@ -71,3 +71,16 @@ func TestNexPickGPU(t *testing.T) {
 		}
 	}
 }
+
+func TestNexAutoMajor(t *testing.T) {
+	cs := []nexcore.CoreEntry{{Version: "156", Musted: "OFF", OS: "Windows"}, {Version: "154", Musted: "ON", OS: "Windows"}, {Version: "151", Musted: "ON", OS: "Windows"}, {Version: "160", Musted: "ON", OS: "MacOS"}}
+	if got := nexAutoMajor(Settings{}, cs); got != "154" {
+		t.Fatalf("mandatory pick = %q", got)
+	}
+	if got := nexAutoMajor(Settings{NexMajor: "156"}, cs); got != "156" {
+		t.Fatalf("chosen pick = %q", got)
+	}
+	if got := nexAutoMajor(Settings{}, cs[:1]); got != "156" {
+		t.Fatalf("fallback pick = %q", got)
+	}
+}

@@ -65,6 +65,7 @@ function Shell() {
     if (e.phase === 'deleted' || e.phase === 'deleted-pending' || e.phase === 'deleted-cloud') { reload(); if (e.message) toast(e.message, e.phase === 'deleted-pending' ? 'bad' : undefined); }
   }), [reload]);
   // share: ended shares removed in the background; jump to 云端同步 → 设备与密钥
+  useEffect(() => onEvent('nex:auto', (m: string) => toast(m)), []);
   useEffect(() => onEvent('shares:changed', () => { reload(); toast('有分享已撤销或过期，本机副本已删除'); }), [reload]);
   // 订阅 → 「去设置下载」内核: open settings and scroll to the core card
   useEffect(() => { const f = (e: any) => { (window as any).__gbSettingsTarget = e.detail || ''; setTab('settings'); setTimeout(() => document.getElementById(e.detail || '')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); }; window.addEventListener('gb:goto-settings', f); return () => window.removeEventListener('gb:goto-settings', f); }, []);

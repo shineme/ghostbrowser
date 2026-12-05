@@ -391,8 +391,90 @@ func (s *Store) nexFP(p *Profile, px *Proxy, full string) (Fingerprint, error) {
 	return fp, nil
 }
 
+// nexAutoMajor picks what a launch installs when no kernel is present:
+// the chosen version if the manifest lists it, else the highest mandatory one, else the highest.
+func nexAutoMajor(st Settings, cores []nexcore.CoreEntry) string {
+	best, bestN, mand, mandN := "", 0, "", 0
+	for _, c := range cores {
+		if c.OS != "" && !strings.EqualFold(c.OS, "Windows") {
+			continue
+		}
+		mj := c.Major()
+		if st.NexMajor != "" && mj == st.NexMajor {
+			return mj
+		}
+		n, err := strconv.Atoi(mj)
+		if err != nil {
+			continue
+		}
+		if n > bestN {
+			best, bestN = mj, n
+		}
+		if c.Mandatory() && n > mandN {
+			mand, mandN = mj, n
+		}
+	}
+	if mand != "" {
+		return mand
+	}
+	return best
+}
+
+// nexAutoNotify tells the UI a launch started an automatic kernel download.
+var nexAutoNotify func(msg string)
+
+// nexAutoInstall downloads a kernel for a launch that found none, and waits for it.
+func (s *Store) nexAutoInstall(st Settings) error {
+	nexMgr.mu.Lock()
+	busy := nexMgr.prog.Running
+	nexMgr.mu.Unlock()
+	if !busy {
+		km := nexMgr.manager(st)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		m, err := km.FetchManifest(ctx, nexClientVersion, nil)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("没有 NexBrowser 内核，自动下载时读取官方清单失败：%w", err)
+		}
+		major := nexAutoMajor(st, m.CoresFor(nexChannel(st)))
+		if major == "" {
+			return fmt.Errorf("没有 NexBrowser 内核，官方清单里也没有可用的 %s 版本", nexChannel(st))
+		}
+		if _, err := s.nexDownload(nexChannel(st), major); err != nil && !strings.Contains(err.Error(), "正在下载") {
+			return err
+		}
+		if nexAutoNotify != nil {
+			nexAutoNotify(fmt.Sprintf("首次使用 NexBrowser 内核，正在自动下载 %s %s，完成后自动启动（进度见「设置 → 浏览器内核 → NexBrowser」）", map[string]string{"chrome": "Chrome", "nexcore": "NexCore"}[nexChannel(st)], major))
+		}
+	}
+	deadline := time.Now().Add(30 * time.Minute)
+	for time.Now().Before(deadline) {
+		time.Sleep(time.Second)
+		nexMgr.mu.Lock()
+		pr := nexMgr.prog
+		nexMgr.mu.Unlock()
+		if pr.Running {
+			continue
+		}
+		if pr.Stage == "done" {
+			return nil
+		}
+		if pr.Error != "" {
+			return fmt.Errorf("自动下载 NexBrowser 内核失败：%s", pr.Error)
+		}
+		return nil
+	}
+	return fmt.Errorf("自动下载 NexBrowser 内核超时，请在设置里查看进度")
+}
+
 func (s *Store) launchNex(p *Profile, st Settings) (*RunState, error) {
 	dir, exe, full, err := s.nexKernel(st)
+	if err != nil && s.nexActiveMajor(st) == "" {
+		if aerr := s.nexAutoInstall(st); aerr != nil {
+			return nil, aerr
+		}
+		dir, exe, full, err = s.nexKernel(st)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -536,7 +618,6 @@ func (s *Store) PreviewLaunchArgs(p Profile) ([]string, error) {
 	args, _ := s.nexArgs(&p, fp, px, st, full, 0, relayURL)
 	return append([]string{exe}, args...), nil
 }
-
 
 // ---- fingerprints for NexBrowser profiles ----
 
