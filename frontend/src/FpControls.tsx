@@ -24,11 +24,11 @@ export const NumberStepper: React.FC<{ value: number; onChange: (v: number) => v
 };
 
 /** One setting row: title + hint on the left, a control on the right, optional body below. */
-export const Row: React.FC<{ title: string; hint?: string; tag?: boolean; dim?: boolean; control: React.ReactNode; onClick?: () => void; children?: React.ReactNode }> = ({ title, hint, tag, dim, control, onClick, children }) => (
+export const Row: React.FC<{ title: string; hint?: string; tag?: boolean | string; dim?: boolean; control: React.ReactNode; onClick?: () => void; children?: React.ReactNode }> = ({ title, hint, tag, dim, control, onClick, children }) => (
   <div className={`fprow ${dim ? 'dim' : ''} ${onClick ? 'click' : ''}`}>
     <div className="fprow-h" onClick={onClick}>
       <div className="fprow-t">
-        <b>{title}{tag && <span className="ktag" title="定制内核不读取这一项，切换到开源内核后生效">仅开源内核</span>}</b>
+        <b>{title}{tag && <span className="ktag" title={typeof tag === 'string' ? 'NexBrowser 内核没有对应的命令行开关，这一项不生效' : '定制内核不读取这一项，切换到开源内核后生效'}>{typeof tag === 'string' ? tag : '仅开源内核'}</span>}</b>
         {hint && <small>{hint}</small>}
       </div>
       <div className="fprow-c" onClick={e => onClick && e.stopPropagation()}>{control}</div>
@@ -42,21 +42,23 @@ export const Sw: React.FC<{ on: boolean; onChange: (v: boolean) => void }> = ({ 
 const mode = (m: string | undefined, old: boolean) => (m === 'off' || m === 'noise' || m === 'real') ? m : old ? 'noise' : 'real';
 const NOISE: [string, string][] = [['noise', '噪声'], ['real', '真实'], ['off', '关闭']];
 
-const KernelNotice: React.FC<{ open: boolean; what: string }> = ({ open, what }) => open
+const KernelNotice: React.FC<{ open: boolean; what: string; nex?: boolean }> = ({ open, what, nex }) => nex
+  ? <div className="notice fpk-ok"><Icon.bolt /><div className="grow">当前为 NexBrowser 内核：{what}中标有「NexCore 不支持」的项目不生效，其余通过内核开关或启动参数实现。</div></div>
+  : open
   ? <div className="notice fpk-ok"><Icon.cpu /><div className="grow">当前为开源内核（Chromium），{what}全部生效。</div></div>
   : <div className="notice warn"><Icon.alert /><div className="grow">当前环境使用定制内核：标有「仅开源内核」的项目不会生效，其指纹由内核模板决定。可在「指纹配置」里切换到开源内核。</div></div>;
 
 /** Short seed label (first 8 hex), same as seedShortID in chromium_fp_extras.go. */
 export const seedShort = (seed: number) => Math.max(0, Math.floor(Number(seed) || 0)).toString(16).padStart(8, '0').slice(0, 8);
 
-export const GuardPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean; onRegenSeed?: () => Promise<void> }> = ({ fp, setFP, open, onRegenSeed }) => {
+export const GuardPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean; nex?: boolean; onRegenSeed?: () => Promise<void> }> = ({ fp, setFP, open, nex, onRegenSeed }) => {
   const [regen, setRegen] = React.useState(false);
   const [flip, setFlip] = React.useState(0);
   const doRegen = async () => { if (!onRegenSeed || regen) return; setRegen(true); try { await onRegenSeed(); setFlip(x => x + 1); } finally { setRegen(false); } };
-  const t = !open; // mark open-source-only rows when on the custom kernel
+  const t: boolean | string = nex ? 'NexCore 不支持' : !open; // mark rows the current kernel does not read
   const noiseRow = (title: string, hint: string, key: string, old: string) => {
     const v = mode(fp[key], !!fp[old]);
-    return <Row key={key} title={title} hint={hint} tag={t} dim={t} control={<Segmented className="compact" value={v} onChange={m => setFP({ [key]: m, [old]: m === 'noise' })} items={NOISE} />} />;
+    return <Row key={key} title={title} hint={nex ? '噪声固定开启，由指纹种子在内核里推导' : hint} tag={t} dim={!!t} control={<Segmented className="compact" value={v} onChange={m => setFP({ [key]: m, [old]: m === 'noise' })} items={NOISE} />} />;
   };
   const media = (fp.mediaDevicesMode as string) || (fp.hideMediaDevices ? 'off' : 'real');
   const setMedia = (m: string) => setFP({
@@ -64,7 +66,7 @@ export const GuardPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean; onRegenS
     ...(m === 'custom' && !fp.mediaMics && !fp.mediaSpeakers && !fp.mediaCameras ? { mediaMics: 1, mediaSpeakers: 1, mediaCameras: 1 } : {}),
   });
   return <>
-    <KernelNotice open={open} what="以下防护" />
+    <KernelNotice open={open} nex={nex} what="以下防护" />
 
     <div className="section-title">噪声指纹</div>
     <div className="fprows">
@@ -89,7 +91,7 @@ export const GuardPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean; onRegenS
     <div className="fprows">
       <Row title="WebRTC" hint={fp.webrtc === 'real' ? '会暴露本机真实 IP，不推荐' : fp.webrtc === 'disabled' ? '禁止非代理的 UDP，部分音视频网站不可用' : '对外显示代理出口 IP（推荐）'}
         control={<Segmented className="compact" value={fp.webrtc || 'proxy'} onChange={v => setFP({ webrtc: v })} items={[['proxy', '代理 IP'], ['real', '真实'], ['disabled', '禁用']]} />} />
-      <Row title="媒体设备" hint={media === 'custom' ? '网站枚举到的麦克风、扬声器、摄像头数量' : media === 'off' ? '不暴露任何麦克风、扬声器、摄像头' : '使用本机真实设备列表'} tag={t} dim={t}
+      <Row title="媒体设备" hint={media === 'custom' ? '网站枚举到的麦克风、扬声器、摄像头数量' : media === 'off' ? '不暴露任何麦克风、扬声器、摄像头' : '使用本机真实设备列表'} tag={t} dim={!!t}
         control={<Segmented className="compact" value={media} onChange={setMedia} items={[['real', '真实'], ['custom', '自定义'], ['off', '关闭']]} />}>
         {media === 'custom' && <div className="steppers">
           <NumberStepper label="麦克风" value={fp.mediaMics || 0} max={8} onChange={v => setFP({ mediaMics: v })} />
@@ -101,17 +103,17 @@ export const GuardPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean; onRegenS
           <div className="subsw-t"><b>设备 ID 别名</b><small>{fp.mediaIdAlias ? '网站看到的 deviceId / groupId 是按种子和网站生成的固定别名，摄像头、麦克风仍可正常使用' : '网站看到浏览器给出的真实设备 ID'}</small></div>
         </div>}
       </Row>
-      <Row title="语音列表" hint={fp.speechVoices === 'custom' ? '按系统和语言生成一组常见语音（speechSynthesis）' : fp.speechVoices === 'off' ? 'speechSynthesis.getVoices() 返回空列表' : '使用本机真实语音列表'} tag={t} dim={t}
+      <Row title="语音列表" hint={fp.speechVoices === 'custom' ? '按系统和语言生成一组常见语音（speechSynthesis）' : fp.speechVoices === 'off' ? 'speechSynthesis.getVoices() 返回空列表' : '使用本机真实语音列表'} tag={t} dim={!!t}
         control={<Segmented className="compact" value={fp.speechVoices || 'real'} onChange={v => setFP({ speechVoices: v })} items={[['real', '真实'], ['custom', '自定义'], ['off', '关闭']]} />} />
-      <Row title="WebGPU" hint={fp.webgpu === 'off' ? 'navigator.gpu 不可用，避免暴露真实显卡' : '保留 WebGPU（显卡信息可能与 WebGL 不一致）'} tag={t} dim={t}
+      <Row title="WebGPU" hint={fp.webgpu === 'off' ? 'navigator.gpu 不可用，避免暴露真实显卡' : '保留 WebGPU（显卡信息可能与 WebGL 不一致）'} tag={nex ? false : t} dim={!nex && !!t}
         control={<Segmented className="compact" value={fp.webgpu || 'real'} onChange={v => setFP({ webgpu: v })} items={[['real', '真实'], ['off', '关闭']]} />} />
-      <Row title="Do Not Track" hint="navigator.doNotTrack = 1，并发送 DNT 请求头" tag={t} dim={t} onClick={() => setFP({ doNotTrack: !fp.doNotTrack })}
+      <Row title="Do Not Track" hint="navigator.doNotTrack = 1，并发送 DNT 请求头" tag={t} dim={!!t} onClick={() => setFP({ doNotTrack: !fp.doNotTrack })}
         control={<Sw on={!!fp.doNotTrack} onChange={v => setFP({ doNotTrack: v })} />} />
     </div>
 
     <div className="section-title">安全</div>
     <div className="fprows">
-      <Row title="端口扫描保护" hint="阻止网页探测本机端口（127.0.0.1 / 局域网），白名单内的端口放行" tag={t} dim={t} onClick={() => setFP({ portScanProtection: !fp.portScanProtection })}
+      <Row title="端口扫描保护" hint="阻止网页探测本机端口（127.0.0.1 / 局域网），白名单内的端口放行" tag={t} dim={!!t} onClick={() => setFP({ portScanProtection: !fp.portScanProtection })}
         control={<Sw on={!!fp.portScanProtection} onChange={v => setFP({ portScanProtection: v })} />}>
         {fp.portScanProtection && <div className="field" style={{ marginBottom: 0 }}>
           <label>白名单端口</label>
@@ -119,7 +121,7 @@ export const GuardPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean; onRegenS
           <span className="hint">逗号分隔，可写端口或 主机:端口；留空表示全部拦截</span>
         </div>}
       </Row>
-      <Row title="每次启动随机指纹" hint="每次启动都换一个噪声种子，Canvas / WebGL / 音频指纹每次不同（不利于长期养号）" tag={t} dim={t} onClick={() => setFP({ randomFingerprintOnLaunch: !fp.randomFingerprintOnLaunch })}
+      <Row title="每次启动随机指纹" hint="每次启动都换一个噪声种子，Canvas / WebGL / 音频指纹每次不同（不利于长期养号）" tag={nex ? false : t} dim={!nex && !!t} onClick={() => setFP({ randomFingerprintOnLaunch: !fp.randomFingerprintOnLaunch })}
         control={<Sw on={!!fp.randomFingerprintOnLaunch} onChange={v => setFP({ randomFingerprintOnLaunch: v })} />} />
     </div>
   </>;
@@ -127,8 +129,8 @@ export const GuardPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean; onRegenS
 
 const BLOCKED = ['--user-data-dir', '--remote-debugging-*', '--proxy-server', '--user-agent'];
 
-export const LaunchPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean }> = ({ fp, setFP, open }) => {
-  const t = !open;
+export const LaunchPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean; nex?: boolean }> = ({ fp, setFP, open, nex }) => {
+  const t = !open && !nex;
   const win = (fp.windowMode as string) || 'auto';
   const hw = fp.hardwareAcceleration !== false;
   const setWin = (m: string) => setFP({
@@ -140,7 +142,7 @@ export const LaunchPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean }> = ({ 
       <input type="number" min={0} value={fp[k] ?? ''} placeholder={ph} onChange={e => setFP({ [k]: e.target.value === '' ? 0 : Math.max(0, Math.round(+e.target.value)) })} /></div>
   );
   return <>
-    <KernelNotice open={open} what="以下启动选项" />
+    <KernelNotice open={open} nex={nex} what="以下启动选项" />
 
     <div className="section-title">窗口</div>
     <div className="fprows">
@@ -157,7 +159,7 @@ export const LaunchPane: React.FC<{ fp: FP; setFP: SetFP; open: boolean }> = ({ 
       <Row title="硬件加速" hint={hw ? '使用显卡渲染（推荐）' : '已关闭：加 --disable-gpu，低配机器或虚拟机更稳定'} tag={t} dim={t} onClick={() => setFP({ hardwareAcceleration: !hw })}
         control={<Sw on={hw} onChange={v => setFP({ hardwareAcceleration: v })} />} />
       <Row title="禁止加载图片" hint="节省流量，页面里的图片不再下载" tag={t} dim={t} onClick={() => setFP({ blockImages: !fp.blockImages })} control={<Sw on={!!fp.blockImages} onChange={v => setFP({ blockImages: v })} />} />
-      <Row title="禁止加载视频" hint="拦截视频与流媒体请求" tag={t} dim={t} onClick={() => setFP({ blockVideo: !fp.blockVideo })} control={<Sw on={!!fp.blockVideo} onChange={v => setFP({ blockVideo: v })} />} />
+      <Row title="禁止加载视频" hint="拦截视频与流媒体请求" tag={nex ? 'NexCore 不支持' : t} dim={nex || t} onClick={() => setFP({ blockVideo: !fp.blockVideo })} control={<Sw on={!!fp.blockVideo} onChange={v => setFP({ blockVideo: v })} />} />
       <Row title="静音" hint="浏览器所有标签页不出声" tag={t} dim={t} onClick={() => setFP({ blockSound: !fp.blockSound })} control={<Sw on={!!fp.blockSound} onChange={v => setFP({ blockSound: v })} />} />
     </div>
 

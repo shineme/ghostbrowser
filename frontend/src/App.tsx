@@ -26,6 +26,7 @@ import { WindowTools } from './WindowTools';
 import { KernelMissingModal } from './KernelInstall';
 import { EnvCheckModal } from './EnvCheckModal';
 import { TerminalView } from './TerminalView';
+import { useNexState, nexLabel } from './NexKernel';
 import { FoxIcon, useFirefoxInfo, ffVersionLabel } from './FirefoxKernel';
 import { ShareDialog, ShIc, shareLeft } from './SharingView'; // share
 import { TopbarExtras, usePendingRestart, RestartTag, useRestart, SiteLaunch } from './AppShell';
@@ -343,7 +344,7 @@ const ProfilesView: React.FC<{
       {view === 'grid' ? <div className="pgrid">{list.map((p, i) => { const px = proxyName[p.proxyId]; const isRun = running.has(p.id); const isBusy = busy.has(p.id) || restarting.has(p.id); const needRestart = isRun && pending.has(p.id); const shared = !!(p as any).shareId;
         return <div key={p.id} className={`pcard rise ${isRun ? 'running' : ''} ${sel.has(p.id) ? 'sel' : ''}`} style={{ ['--i' as any]: i }}>
           <div className="pc-h"><Avatar seed={p.fingerprint.noiseSeed || p.id} os={p.fingerprint.os} running={isRun} />
-            <div className="pc-t"><div className="nm"><span className="nm-t">{p.name}</span><DefaultStar profile={p} on={dbStatus.profileId === p.id} onChanged={setDbStatus} />{needRestart && <RestartTag compact />}</div><div className="sub"><OsIcon os={p.fingerprint.os} s={11} /> {osLabel(p.fingerprint.os)} · {(p as any).kernel === 'firefox' ? 'Firefox' : `Chrome ${p.fingerprint.browserVersion}`}</div></div>
+            <div className="pc-t"><div className="nm"><span className="nm-t">{p.name}</span><DefaultStar profile={p} on={dbStatus.profileId === p.id} onChanged={setDbStatus} />{needRestart && <RestartTag compact />}</div><div className="sub"><OsIcon os={p.fingerprint.os} s={11} /> {osLabel(p.fingerprint.os)} · {(p as any).kernel === 'firefox' ? 'Firefox' : isNex(p) ? `NexCore ${p.fingerprint.browserVersion}` : `Chrome ${p.fingerprint.browserVersion}`}</div></div>
             <span className="spacer" />
             {isBusy ? <ThinkingOrb state={isRun ? 'breathing' : 'connecting'} size={20} theme={fxTheme()} /> : isRun ? <div className="pc-up"><Uptime since={runs[p.id]} className="up" /><span className="pc-live"><i />运行中</span></div>
               : <button className="pc-go" title="启动" onClick={() => start(p)}><Icon.play s={13} /></button>}</div>
@@ -385,7 +386,7 @@ const ProfilesView: React.FC<{
                     </div>
                   </div>
                 </td>
-                <td><div className="os" style={{ fontWeight: 550 }}><OsIcon os={p.fingerprint.os} s={13} />{osLabel(p.fingerprint.os)} <span className="sub" style={{ margin: 0 }}>{(p as any).kernel === 'firefox' ? 'Firefox' : `Chrome ${p.fingerprint.browserVersion}`}</span><span className={`devtag ${(p as any).kernel === 'firefox' ? 'ff' : ''} ${(p as any).kernel === 'chromium' || needsOpen(p.fingerprint.os, (p.fingerprint as any).deviceType) ? 'open' : ''}`} title={(p as any).kernel === 'firefox' ? 'Firefox 内核' : (p as any).kernel === 'chromium' || needsOpen(p.fingerprint.os, (p.fingerprint as any).deviceType) ? '开源内核' : '定制内核'}>{(p as any).kernel === 'firefox' ? <FoxIcon s={11} /> : null}<DevIcon t={devType((p.fingerprint as any).deviceType)} s={11} />{(p.fingerprint as any).deviceName || devName((p.fingerprint as any).deviceType)}</span></div><div className="sub num">{p.fingerprint.screenWidth}×{p.fingerprint.screenHeight} · {p.fingerprint.hardwareConcurrency}C/{p.fingerprint.deviceMemory}G</div></td>
+                <td><div className="os" style={{ fontWeight: 550 }}><OsIcon os={p.fingerprint.os} s={13} />{osLabel(p.fingerprint.os)} <span className="sub" style={{ margin: 0 }}>{(p as any).kernel === 'firefox' ? 'Firefox' : isNex(p) ? `NexCore ${p.fingerprint.browserVersion}` : `Chrome ${p.fingerprint.browserVersion}`}</span><span className={`devtag ${(p as any).kernel === 'firefox' ? 'ff' : ''} ${isNex(p) ? 'nex' : (p as any).kernel === 'chromium' || needsOpen(p.fingerprint.os, (p.fingerprint as any).deviceType) ? 'open' : ''}`} title={(p as any).kernel === 'firefox' ? 'Firefox 内核' : isNex(p) ? 'NexBrowser 内核' : (p as any).kernel === 'chromium' || needsOpen(p.fingerprint.os, (p.fingerprint as any).deviceType) ? '开源内核' : '定制内核'}>{(p as any).kernel === 'firefox' ? <FoxIcon s={11} /> : isNex(p) ? <Icon.bolt s={11} /> : null}<DevIcon t={devType((p.fingerprint as any).deviceType)} s={11} />{(p.fingerprint as any).deviceName || devName((p.fingerprint as any).deviceType)}</span></div><div className="sub num">{p.fingerprint.screenWidth}×{p.fingerprint.screenHeight} · {p.fingerprint.hardwareConcurrency}C/{p.fingerprint.deviceMemory}G</div></td>
                 <td>{px ? <div><CC cc={px.country} /><span>{px.city || px.name}</span>{px.status === 'fail' ? <span className="badge fail" style={{ marginLeft: 6 }}>失效</span> : px.status === 'ok' && px.latency ? <LatDot ms={px.latency} /> : null}<div className="sub num">{px.ip || px.host}{px.ip && ipShare[px.ip] > 1 && <span className="ip-dup" title="多个环境使用同一出口 IP，容易被平台关联"> ⚠ {ipShare[px.ip]} 个环境共用此 IP</span>}</div></div> : <span className="sub">直连</span>}</td>
                 <td>{(() => { const [txt, tone] = syncState(p, syncBusy); return <InlineTransfer id={p.id} fallback={<span className={`badge ${tone}`}>{tone === 'local' ? <Icon.laptop s={12} /> : <Icon.cloud s={12} />} {txt}{p.storage === 'cloud' && <span className="num" style={{ marginLeft: 3 }}>v{p.cloudVersion}</span>}</span>} />; })()}</td>
                 <td>{isRun ? <div className="up-cell"><Uptime since={runs[p.id]} className="up" /><div className="sub">运行时长</div></div> : <div className="up-cell"><span className="ago">{ago(p.lastRun)}</span><div className="sub">最近使用</div></div>}</td>
@@ -541,21 +542,24 @@ const BulkModal: React.FC<{ proxies: Proxy[]; onClose: () => void; onDone: () =>
   const [pxMode, setPxMode] = useState<'pick' | 'gw'>('pick');
   const g = useGateway(proxies, true);
   const [busy, setBusy] = useState(false);
-  const [kernel, setKernel] = useState<'' | 'firefox'>('');
+  const [kernel, setKernel] = useState<'' | 'firefox' | 'nexcore'>('');
   const [ffInfo] = useFirefoxInfo();
   const ffOK = dt === 'desktop' || dt === 'laptop';
+  const nexOK = ffOK && (os === 'windows' || os === 'macos');
+  const { st: nexSt } = useNexState();
+  const kOK = kernel === 'firefox' ? ffOK : kernel === 'nexcore' ? nexOK : true;
   const [out, close] = useExit(onClose);
   const go = async () => {
     if (pxMode === 'gw' && !g.valid) { toast('请填写代理商的账户名和密码', 'bad'); return; }
     setBusy(true);
     try {
-      const made = await api.CreateTypedProfilesKernel(prefix, dt, os, count, pxMode === 'pick' ? proxyId : '', group, ffOK ? kernel : '');
+      const made = await api.CreateTypedProfilesKernel(prefix, dt, os, count, pxMode === 'pick' ? proxyId : '', group, kOK ? kernel : '');
       if (pxMode === 'gw') { // one gateway session (= one exit IP) per environment
         const added = await api.ImportProxyList(g.build(made.length) as any, g.label);
         await api.AssignProxies(made.map(p => p.id), added.map(p => p.id), 'order');
         api.CheckProxies(added.map(p => p.id)).catch(() => {});
       }
-      toast(`已创建 ${made.length} 个${kernel === 'firefox' && ffOK ? ' Firefox ' : ''}环境${pxMode === 'gw' ? '，每个环境一个独立代理会话，正在检测出口…' : ''}`);
+      toast(`已创建 ${made.length} 个${kernel === 'firefox' && ffOK ? ' Firefox ' : kernel === 'nexcore' && nexOK ? ' NexCore ' : ''}环境${pxMode === 'gw' ? '，每个环境一个独立代理会话，正在检测出口…' : ''}`);
       onDone(); close();
     } catch (e: any) { toast(String(e?.message || e), 'bad'); } finally { setBusy(false); }
   };
@@ -575,11 +579,12 @@ const BulkModal: React.FC<{ proxies: Proxy[]; onClose: () => void; onDone: () =>
           </div>
           <Field label="内核">
             <div className="bk-kernel">
-              <button type="button" className={`bk-k ${kernel === '' || !ffOK ? 'on' : ''}`} onClick={() => setKernel('')}><Icon.cpu s={16} /><span><b>Chromium</b><small>{needsOpen(os, dt) ? '开源内核（自动）' : '定制内核 / 开源内核（自动）'}</small></span><i className="radio" /></button>
+              <button type="button" className={`bk-k ${kernel === '' || !kOK ? 'on' : ''}`} onClick={() => setKernel('')}><Icon.cpu s={16} /><span><b>Chromium</b><small>{needsOpen(os, dt) ? '开源内核（自动）' : '定制内核 / 开源内核（自动）'}</small></span><i className="radio" /></button>
               <button type="button" className={`bk-k ${kernel === 'firefox' && ffOK ? 'on' : ''} ${ffOK ? '' : 'off'}`} disabled={!ffOK} title={ffOK ? '' : 'Firefox 内核只支持桌面电脑和笔记本'} onClick={() => setKernel('firefox')}><FoxIcon s={16} /><span><b>Firefox</b><small className={ffInfo && !ffInfo.path ? 'warn' : ''}>{ffOK ? (ffInfo && !ffInfo.path ? '未安装，启动前请在设置中安装' : ffVersionLabel(ffInfo)) : '只支持桌面设备'}</small></span><i className="radio" /></button>
+              <button type="button" className={`bk-k ${kernel === 'nexcore' && nexOK ? 'on' : ''} ${nexOK ? '' : 'off'}`} disabled={!nexOK} title={nexOK ? '' : 'NexBrowser 内核只支持 Windows / macOS 桌面和笔记本'} onClick={() => setKernel('nexcore')}><Icon.bolt s={16} /><span><b>NexCore</b><small className={nexSt && !nexSt.active ? 'warn' : ''}>{nexOK ? (nexSt && !nexSt.active ? '未安装，启动前请在设置中下载' : nexLabel(nexSt)) : '只支持 Windows / macOS 桌面'}</small></span><i className="radio" /></button>
             </div>
           </Field>
-          {kernel !== 'firefox' && needsOpen(os, dt) && <div className="sub" style={{ marginBottom: 10 }}>这些环境会用开源内核启动{dt === 'tv' ? '；电视可信度低，仅建议实验' : ''}。</div>}
+          {kernel === '' && needsOpen(os, dt) && <div className="sub" style={{ marginBottom: 10 }}>这些环境会用开源内核启动{dt === 'tv' ? '；电视可信度低，仅建议实验' : ''}。</div>}
           <div className="grid2">
             <Field label="分组"><input type="text" value={group} onChange={e => setGroup(e.target.value)} /></Field>
           </div>
@@ -596,6 +601,7 @@ const BulkModal: React.FC<{ proxies: Proxy[]; onClose: () => void; onDone: () =>
 };
 
 const osLabel = (o: string) => osNameOf(o);
+const isNex = (p: any) => p.kernel === 'nexcore' && ['desktop', 'laptop', '', undefined].includes(p.fingerprint?.deviceType) && (p.fingerprint?.os === 'windows' || p.fingerprint?.os === 'macos');
 const LatDot: React.FC<{ ms: number }> = ({ ms }) => <span className={`latdot num ${ms < 150 ? 'g' : ms < 350 ? 'm' : 'b'}`}><i /><Roll v={ms} /><small>ms</small></span>;
 
 export default function App() { return <ToastHost><Shell /><SyncPrompt /><TransferDock /><EnvSetup onReady={() => {}} /><Splash /></ToastHost>; }

@@ -3,6 +3,7 @@ import { api, Settings } from './api';
 import { Icon, Field, Toggle, useToast } from './ui';
 import type { EnvStatus } from './EnvSetup';
 import { KernelInstaller } from './KernelInstall';
+import { NexKernelCard } from './NexKernel';
 import { SessionScopeChips } from './SessionStore';
 import { FirefoxSettingsCard, FoxIcon, useFirefoxInfo } from './FirefoxKernel';
 import { AppShellSettings } from './AppShell';
@@ -115,6 +116,7 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
         <div className="sub" style={{ marginTop: 12 }}>指纹通过 CDP 注入，不依赖扩展，Chrome 137 以后的正式版也能用。支持 Chrome 110 及以上，推荐 120 以上的 Chromium 或 Chrome for Testing。UA 里的大版本自动跟随内核。需要保持 GhostBrowser 运行。</div>
       </div>
 
+      <NexKernelCard s={s} index={1} apply={async patch => { const out = await api.SaveSettings({ ...s, ...patch } as any); setS(out); onSaved(out); }} />
       <GatewaySettingsCard s={s} set={set} index={1} />
       <CoreCard />
       <FirefoxSettingsCard index={2} value={(s as any).firefoxPath || ''} onChange={v => set({ firefoxPath: v } as any)} onInstalled={async path => { const out = await api.SaveSettings({ ...s, firefoxPath: path } as any); setS(out); onSaved(out); }} />

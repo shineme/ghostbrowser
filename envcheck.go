@@ -92,6 +92,9 @@ func buildEnvReport(in envInput) EnvReport {
 	if in.Chromium {
 		r.Kernel = "chromium"
 	}
+	if in.Profile.useNex() {
+		r.Kernel = "nexcore"
+	}
 	add := func(it EnvItem) { r.Items = append(r.Items, it) }
 	geoKnown := m.OK && m.Country != ""
 

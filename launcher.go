@@ -89,6 +89,8 @@ func (s *Store) LaunchWith(id string, o LaunchOpts) (*RunState, error) {
 	var err error
 	if p.useFirefox() {
 		rs, err = s.launchFirefox(p, s.GetSettings())
+	} else if p.useNex() {
+		rs, err = s.launchNex(p, s.GetSettings())
 	} else if p.useChromium() {
 		rs, err = s.launchChromium(p, s.GetSettings())
 	} else {

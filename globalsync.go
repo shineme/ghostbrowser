@@ -249,6 +249,9 @@ func (s *Store) PullGlobal() (err error) {
 	if !exists(ns.ChromiumPath) {
 		ns.ChromiumPath = st.ChromiumPath
 	}
+	if !exists(ns.NexRuntime) {
+		ns.NexRuntime = st.NexRuntime
+	}
 	if !exists(ns.UndetectableKit) {
 		ns.UndetectableKit = st.UndetectableKit
 	}

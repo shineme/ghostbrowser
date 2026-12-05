@@ -157,6 +157,9 @@ func (c *mcpCore) envView(p Profile) mcpEnv {
 	if p.useFirefox() {
 		e.Kernel = "firefox"
 	}
+	if p.useNex() {
+		e.Kernel = "nexcore"
+	}
 	if p.InlineProxy != nil && p.InlineProxy.Host != "" {
 		e.ProxyName = fmt.Sprintf("inline %s:%d", p.InlineProxy.Host, p.InlineProxy.Port)
 	} else if p.ProxyID != "" {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -168,5 +169,12 @@ func (s *Store) ListKernels() []KernelInfo {
 	if open.Found {
 		open.Version = chromeMajorFrom(filepath.Dir(open.Path))
 	}
-	return []KernelInfo{custom, open}
+	nex := KernelInfo{ID: "nexcore", Name: "NexBrowser 内核（命令行指纹）", Note: "Windows / macOS 桌面与笔记本环境"}
+	if _, exe, full, err := s.nexKernel(st); err == nil {
+		nex.Path, nex.Found, nex.Auto = exe, true, strings.TrimSpace(st.NexRuntime) == ""
+		if m := majorOf(full); m > 0 {
+			nex.Version = strconv.Itoa(m)
+		}
+	}
+	return []KernelInfo{custom, open, nex}
 }

@@ -575,6 +575,16 @@ const M = {
     if (/old|10\d\./i.test(p)) return { path: p, version: '104.0.5112.79', major: 104, level: 'unsupported', message: 'Chrome 104 版本过旧，不受支持：需要 110 及以上，推荐 120 以上' };
     return { path: p, version: '141.0.7390.122', major: 141, level: 'ok', message: '' };
   },
+  // ---- NexBrowser kernel ----
+  NexKernelState: async (): Promise<any> => nexMock.state(false),
+  NexKernelRefresh: async (): Promise<any> => { await wait(700); return nexMock.state(true); },
+  NexKernelDownload: async (coreType: string, major: string): Promise<any> => { if (nexMock.p.running) throw '已有内核正在下载'; nexMock.sim(coreType, major); return { ...nexMock.p }; },
+  NexKernelCancel: async () => { nexMock.cancel = true; },
+  NexKernelDelete: async (coreType: string, major: string) => { await wait(300); nexMock.installed = nexMock.installed.filter((k: any) => !(k.coreType === coreType && k.major === major)); },
+  NexChooseRuntime: async (): Promise<string> => 'D:\\NexBrowser\\nex-runtime',
+  NexGPUs: async (): Promise<any[]> => nexMock.gpus,
+  NexFingerprint: async (t: string, os: string): Promise<any> => { const f = mockFP(os === 'macos' ? 'macos' : 'windows'); if (os !== 'macos') { const g = nexMock.gpus[Math.floor(Math.random() * nexMock.gpus.length)]; f.webglVendor = g.vendor; f.webglRenderer = g.renderer; } return { ...f, deviceType: t }; },
+  PreviewLaunchArgs: async (p: any): Promise<string[]> => { await wait(200); const f = p.fingerprint || {}; return ['C:\\Users\\me\\AppData\\Roaming\\NexBrowser\\nex-runtime\\core-libs\\156\\chrome.exe', `--user-data-dir=C:\\GhostBrowser\\profiles\\${p.id || 'new'}`, '--remote-debugging-port=0', '--fingerprint=48213', '--fingerprint-noise=true', `--fingerprint-platform=${f.os === 'macos' ? 'macos' : 'windows'}`, '--fingerprint-brand-version=156.0.7680.177', '--fingerprint-platform-version=15.0.0', `--fingerprint-gpu-renderer=${f.webglRenderer || ''}`, `--fingerprint-hardware-concurrency=${f.hardwareConcurrency}`, `--fingerprint-device-memory=${f.deviceMemory}`, `--fingerprint-screen-width=${f.screenWidth}`, `--fingerprint-screen-height=${f.screenHeight}`, `--fingerprint-timezone=${f.timezone}`, `--fingerprint-locale=${(f.languages || ['en-US'])[0]}`]; },
   // ---- kernel install ----
   KernelInstallStatus: async (): Promise<any> => ({ ...kernelMock.p }),
   KernelInstallStart: async (source: string, url: string): Promise<any> => { if (kernelMock.p.running) throw '已有内核正在安装'; Object.assign(mock.settings, { kernelSource: source, kernelUrl: url }); simKernel(source); return { ...kernelMock.p }; },
@@ -758,6 +768,7 @@ const M = {
   FirefoxInstallStart: async (channel: string): Promise<any> => { if (ffMock.p.running) throw 'Firefox 正在安装'; simFirefox(channel); return { ...ffMock.p }; },
   CreateTypedProfilesKernel: async (prefix: string, t: string, os: string, n: number, proxyId: string, group: string, kernel: string): Promise<any[]> => {
     const out: any[] = await (M as any).CreateTypedProfiles(prefix, kernel === 'firefox' && !['desktop', 'laptop'].includes(t) ? 'desktop' : t, os, n, proxyId, group);
+    if (kernel === 'nexcore') out.forEach(p => { p.kernel = 'nexcore'; });
     if (kernel === 'firefox') out.forEach(p => { p.kernel = 'firefox'; p.fingerprint = { ...p.fingerprint, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0' }; });
     return out;
   },
@@ -796,7 +807,7 @@ const M = {
   PendingRestart: async (): Promise<string[]> => mock.running.map(r => r.profileId).filter(id => { const p = mock.profiles.find(x => x.id === id); return p && shellMock.launched[id] !== undefined && shellMock.launched[id] !== shellMock.key(p); }),
   RestartProfile: async (id: string): Promise<any> => { await wait(1400); const p = mock.profiles.find(x => x.id === id); if (p) shellMock.launched[id] = shellMock.key(p); return mock.running.find(r => r.profileId === id); },
   StartProfileAt: async (id: string, url: string): Promise<any> => { await wait(700); if (!/^https?:\/\//i.test(url)) throw '网址无效：只支持 http/https'; let r = mock.running.find(x => x.profileId === id); if (!r) { r = { profileId: id, pid: 1234, debugPort: 9222, wsUrl: '', startedAt: Date.now() / 1000 }; mock.running.push(r); const p = mock.profiles.find(x => x.id === id); if (p) shellMock.launched[id] = shellMock.key(p); } return r; },
-  AppVersion: async (): Promise<string> => '0.9.7',
+  AppVersion: async (): Promise<string> => '0.10.0',
   // ---- proxy subscriptions ---- (#subbad = preview fails)
   ListSubscriptions: async (): Promise<Subscription[]> => subMock.subs.map(x => ({ ...x })),
   PreviewSubscription: async (url: string, _ua: string): Promise<SubPreview> => {
@@ -1275,6 +1286,38 @@ const recFinalize = (steps: any[], o: any) => {
   const vars: Record<string, string> = {};
   out.forEach((s: any) => { delete s.params._rec; Object.values(s.params).forEach((v: any) => { for (const m of String(v).matchAll(/\{\{\s*(password|upload_file\d*)\s*\}\}/g)) vars[m[1]] = ''; }); });
   return { steps: out, vars };
+};
+
+// ---- NexBrowser kernel (mock) ----
+const nexMock: any = {
+  p: { running: false, coreType: '', major: '', stage: '', pct: 0, done: 0, total: 0 },
+  cancel: false,
+  installed: [{ major: '156', core_type: 'chrome', coreType: 'chrome', installed: true, dir: 'C:\\Users\\me\\AppData\\Roaming\\NexBrowser\\nex-runtime\\core-libs\\156', exe_path: 'chrome.exe', real_version: '156.0.7680.177', size_bytes: 512 << 20 }],
+  manifest: [['chrome', '156', false], ['chrome', '154', true], ['chrome', '151', true], ['nexcore', '156', false]],
+  gpus: [
+    { vendor: 'Google Inc. (NVIDIA)', renderer: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)', model: 'NVIDIA GeForce RTX 3060', pci: '0x00002504', year: 2021 },
+    { vendor: 'Google Inc. (AMD)', renderer: 'ANGLE (AMD, AMD Radeon RX 6800 XT (0x000073BF) Direct3D11 vs_5_0 ps_5_0, D3D11)', model: 'AMD Radeon RX 6800 XT', pci: '0x000073BF', year: 2020 },
+    { vendor: 'Google Inc. (Intel)', renderer: 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)', model: 'Intel(R) Iris(R) Xe Graphics', pci: '0x00009A49', year: 2020 },
+  ],
+  state(online: boolean) {
+    const s = mock.settings as any; const ch = s.nexChannel === 'nexcore' ? 'nexcore' : 'chrome';
+    const inst = nexMock.installed.filter((k: any) => k.coreType === ch).map((k: any) => k.major).sort((a: string, b: string) => +b - +a);
+    const active = s.nexMajor && inst.includes(s.nexMajor) ? s.nexMajor : inst[0] || '';
+    const rows: any[] = [];
+    if (online) nexMock.manifest.forEach(([c, m, must]: any) => { const k = nexMock.installed.find((x: any) => x.coreType === c && x.major === m); rows.push({ ...(k || {}), major: m, core_type: c, installed: !!k, available: true, mandatory: must, outdated: !!k && m !== '156' }); });
+    else nexMock.installed.forEach((k: any) => rows.push({ ...k }));
+    return { runtime: s.nexRuntime || 'C:\\Users\\me\\AppData\\Roaming\\NexBrowser\\nex-runtime', runtimeAuto: !s.nexRuntime, channel: ch, major: s.nexMajor || '', active, version: active ? `${active}.0.7680.177` : '', kernels: rows, belowLine: !!active && +active < 154, line: online ? '154' : '', online, progress: { ...nexMock.p } };
+  },
+  sim(coreType: string, major: string) {
+    nexMock.cancel = false; const total = 480 << 20; let done = 0;
+    nexMock.p = { running: true, coreType, major, stage: 'downloading', pct: 0, done: 0, total, mirror: 'oss.nexbrowser.net' };
+    const tick = () => {
+      if (nexMock.cancel) { nexMock.p = { ...nexMock.p, running: false, stage: 'cancelled', error: '已取消' }; mockEmit('nex:kernel', { ...nexMock.p }); return; }
+      if (done >= total) { nexMock.p = { ...nexMock.p, stage: 'extracting', pct: 100 }; mockEmit('nex:kernel', { ...nexMock.p }); setTimeout(() => { nexMock.installed.push({ major, coreType, core_type: coreType, installed: true, dir: `nex-runtime\\${coreType === 'nexcore' ? 'nexcore-libs' : 'core-libs'}\\${major}`, real_version: `${major}.0.7680.177`, size_bytes: total }); nexMock.p = { ...nexMock.p, running: false, stage: 'done' }; mockEmit('nex:kernel', { ...nexMock.p }); }, 900); return; }
+      done = Math.min(total, done + (14 + Math.random() * 20) * (1 << 20)); nexMock.p = { ...nexMock.p, done, pct: done * 100 / total }; mockEmit('nex:kernel', { ...nexMock.p }); setTimeout(tick, 250);
+    };
+    tick();
+  },
 };
 
 // ---- app shell ---- (mock helpers for the preview)
