@@ -214,11 +214,12 @@ func chromiumBaseArgs(userDir string, port int, fp Fingerprint, px *Proxy, p *Pr
 		fmt.Sprintf("--remote-debugging-port=%d", port),
 		"--remote-allow-origins=http://127.0.0.1",
 		"--no-first-run", "--no-default-browser-check", "--disable-sync",
-		"--disable-features=Translate,MediaRouter",
+		"--disable-features=Translate,MediaRouter" + remoteFeatures(),
 		"--lang=" + firstLang(fp.Languages),
 		"--user-agent=" + fp.UserAgent, // workers and the very first request
 	}
 	args = append(args, launchFlags(fp)...)
+	args = append(args, remoteFlags()...)
 	if isMobileType(fp.DeviceType) || fp.DeviceType == "tablet" {
 		args = append(args, "--touch-events=enabled")
 	}

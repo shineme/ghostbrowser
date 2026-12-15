@@ -63,6 +63,7 @@ func (a *App) startup(ctx context.Context) {
 	runReg.beforeStop = func(id, ws string) { _ = snapshotSession(a.store.ProfileDir(id), a.store.GetSettings().DeviceID, ws) }
 	a.auto = globalAuto
 	api.start(a.store)
+	remote.restart(a.store)
 	if err := mcpSrv.start(a.store, false); err != nil {
 		println("mcp:", err.Error())
 	}
@@ -518,6 +519,7 @@ func (a *App) SaveSettings(s Settings) Settings {
 	keepDeviceLocal(&s, a.store.GetSettings()) // default browser: only SetDefaultProfile changes it
 	out := a.store.PutSettings(s)
 	api.restart(a.store)
+	remote.restart(a.store)
 	return out
 }
 

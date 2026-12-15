@@ -1029,3 +1029,15 @@ export function SyncTypeText(arg1,arg2,arg3,arg4) {
 export function LiveSnapshots(arg1) {
   return window['go']['main']['App']['LiveSnapshots'](arg1);
 }
+
+export function RemoteStatus() {
+  return window['go']['main']['App']['RemoteStatus']();
+}
+
+export function RemoteKickAll() {
+  return window['go']['main']['App']['RemoteKickAll']();
+}
+
+export function RemoteGenPassword() {
+  return window['go']['main']['App']['RemoteGenPassword']();
+}

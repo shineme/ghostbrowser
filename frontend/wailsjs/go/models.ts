@@ -2373,6 +2373,10 @@ export namespace main {
 	    nexSearchEngine?: string;
 	    profilesDir: string;
 	    apiPort: number;
+	    remoteOn?: boolean;
+	    remotePort?: number;
+	    remotePass?: string;
+	    remoteScope?: string;
 	    apiEnabled: boolean;
 	    apiKey: string;
 	    apiKeyOff: boolean;
@@ -2427,6 +2431,10 @@ export namespace main {
 	        this.nexSearchEngine = source["nexSearchEngine"];
 	        this.profilesDir = source["profilesDir"];
 	        this.apiPort = source["apiPort"];
+	        this.remoteOn = source["remoteOn"];
+	        this.remotePort = source["remotePort"];
+	        this.remotePass = source["remotePass"];
+	        this.remoteScope = source["remoteScope"];
 	        this.apiEnabled = source["apiEnabled"];
 	        this.apiKey = source["apiKey"];
 	        this.apiKeyOff = source["apiKeyOff"];

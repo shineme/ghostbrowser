@@ -335,6 +335,9 @@ const moltMock = {
   ] }; },
   HWPoolStats: async (): Promise<any> => ({ windows: 1730, macos: 1680, usedWindows: mock.profiles.length - 1, usedMacos: 1, collisions: 0 }),
   LiveSnapshots: async (ids: string[]): Promise<any[]> => { await wait(300); const sites = [['https://www.tiktok.com/foryou', 'TikTok - For You', '#111'], ['https://sellercentral.amazon.com/home', 'Seller Central', '#232f3e'], ['https://x.com/home', 'Home / X', '#0f1419'], ['https://www.instagram.com/', 'Instagram', '#3b1d3a']]; return ids.map((id, i) => { const [url, title, c] = sites[i % sites.length]; const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="${c}"/><rect x="0" y="0" width="640" height="34" fill="#00000055"/><circle cx="20" cy="17" r="5" fill="#ff5f57"/><circle cx="38" cy="17" r="5" fill="#febc2e"/><circle cx="56" cy="17" r="5" fill="#28c840"/><rect x="40" y="70" width="${200 + (Date.now() / 300 + i * 40) % 300}" height="18" rx="9" fill="#ffffff22"/><rect x="40" y="110" width="420" height="200" rx="14" fill="#ffffff14"/><text x="40" y="350" fill="#ffffff88" font-size="22" font-family="sans-serif">${title}</text></svg>`; return { id, url, title, at: Date.now(), data: 'data:image/svg+xml;base64,' + btoa(svg) }; }); },
+  RemoteStatus: async () => { const s: any = (M as any).__remote || {}; return s.on ? { running: true, port: s.port || 25330, scope: 'lan', urls: [`http://192.168.1.23:${s.port || 25330}`, `http://100.88.12.7:${s.port || 25330}`], sessions: 1 } : { running: false, port: 25330, scope: 'lan', urls: [], sessions: 0 }; },
+  RemoteKickAll: async () => {},
+  RemoteGenPassword: async () => 'k7Qm9xTa4PvR',
   SyncTypeText: async (ids: string[], text: string, _sel: string, distinct: boolean): Promise<any> => { await wait(1600); if (!text.trim()) throw '请先填写要输入的内容'; return { total: ids.length, done: ids.length, failed: [], distinct }; },
 };
 
@@ -429,7 +432,7 @@ const M = {
   }),
   ImportProxyList: async (list: any[], tag: string) => list.map((p, i) => { const x = { ...p, id: rid(), status: 'unknown', tag, name: tag ? `${tag} #${i + 1}` : p.name }; mock.proxies.push(x); return x; }),
   GetSettings: async () => ({ ...mock.settings }),
-  SaveSettings: async (s: any) => (mock.settings = s),
+  SaveSettings: async (s: any) => { (M as any).__remote = { on: !!s.remoteOn && (s.remotePass || '').length >= 6, port: s.remotePort }; return (mock.settings = s); },
   DefaultKernelPath: async () => mock.settings.undetectableKit ? `${mock.settings.undetectableKit}\\runtime\\chrome\\chrome.exe` : mock.settings.kernelPath,
   PickKernel: async () => mock.settings.kernelPath,
   PickFolder: async () => mock.settings.profilesDir,
@@ -845,7 +848,7 @@ const M = {
   PendingRestart: async (): Promise<string[]> => mock.running.map(r => r.profileId).filter(id => { const p = mock.profiles.find(x => x.id === id); return p && shellMock.launched[id] !== undefined && shellMock.launched[id] !== shellMock.key(p); }),
   RestartProfile: async (id: string): Promise<any> => { await wait(1400); const p = mock.profiles.find(x => x.id === id); if (p) shellMock.launched[id] = shellMock.key(p); return mock.running.find(r => r.profileId === id); },
   StartProfileAt: async (id: string, url: string): Promise<any> => { await wait(700); if (!/^https?:\/\//i.test(url)) throw '网址无效：只支持 http/https'; let r = mock.running.find(x => x.profileId === id); if (!r) { r = { profileId: id, pid: 1234, debugPort: 9222, wsUrl: '', startedAt: Date.now() / 1000 }; mock.running.push(r); const p = mock.profiles.find(x => x.id === id); if (p) shellMock.launched[id] = shellMock.key(p); } return r; },
-  AppVersion: async (): Promise<string> => '0.11.0',
+  AppVersion: async (): Promise<string> => '0.12.0',
   // ---- proxy subscriptions ---- (#subbad = preview fails)
   ListSubscriptions: async (): Promise<Subscription[]> => subMock.subs.map(x => ({ ...x })),
   PreviewSubscription: async (url: string, _ua: string): Promise<SubPreview> => {

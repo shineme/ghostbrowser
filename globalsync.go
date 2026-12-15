@@ -79,6 +79,7 @@ func (s *Store) globalPayload() globalPayload {
 	st.DefaultProfileID = "" // device-local (default browser profile)
 	px := s.ListProxies()
 	sort.Slice(px, func(i, j int) bool { return px[i].ID < px[j].ID })
+	st.RemoteOn, st.RemotePort, st.RemotePass, st.RemoteScope = false, 0, "", "" // remote access is per computer
 	return globalPayload{Format: 1, Device: st.DeviceName, SavedAt: time.Now().Unix(), Settings: st, Proxies: px, Library: userLib.snapshot(), Subs: s.ListSubscriptions()}
 }
 
@@ -257,6 +258,7 @@ func (s *Store) PullGlobal() (err error) {
 	}
 	ns.ProfilesDir = st.ProfilesDir // where this computer keeps its browser data
 	keepDeviceLocal(&ns, st)
+	ns.RemoteOn, ns.RemotePort, ns.RemotePass, ns.RemoteScope = st.RemoteOn, st.RemotePort, st.RemotePass, st.RemoteScope
 	ns.KernelMode = "undetectable"
 	s.mu.Lock()
 	s.Settings = ns
