@@ -126,24 +126,27 @@ type Proxy struct {
 }
 
 type Profile struct {
-	Native      *NativeProfile `json:"native,omitempty"`
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Group       string         `json:"group"`
-	Tags        []string       `json:"tags"`
-	Notes       string         `json:"notes"`
-	Storage     string         `json:"storage"` // local | cloud
-	ProxyID     string         `json:"proxyId"`
-	InlineProxy *Proxy         `json:"inlineProxy,omitempty"`
-	StartURLs   []string       `json:"startUrls"`
-	Cookies     string         `json:"cookies"` // JSON array to import on next start
-	Fingerprint Fingerprint    `json:"fingerprint"`
-	CreatedAt   int64          `json:"createdAt"`
-	LastRun     int64          `json:"lastRun"`
-	CloudVer    int64          `json:"cloudVersion"`
-	SyncedAt    int64          `json:"syncedAt"`
-	KeepLocal   int64          `json:"keepLocalVersion,omitempty"` // user kept local over this cloud version
-	ChunkKey    string         `json:"chunkKey,omitempty"`         // incremental sync: per-profile chunk key (base64)
+	Native *NativeProfile `json:"native,omitempty"`
+	ID     string         `json:"id"`
+	Name   string         `json:"name"`
+	Group  string         `json:"group"`
+	Tags   []string       `json:"tags"`
+	Notes  string         `json:"notes"`
+	// ExternalID: the source platform's ID from a table import (AdsPower acc_id,
+	// BitBrowser serial…); re-importing the same row updates this environment.
+	ExternalID  string      `json:"externalId,omitempty"`
+	Storage     string      `json:"storage"` // local | cloud
+	ProxyID     string      `json:"proxyId"`
+	InlineProxy *Proxy      `json:"inlineProxy,omitempty"`
+	StartURLs   []string    `json:"startUrls"`
+	Cookies     string      `json:"cookies"` // JSON array to import on next start
+	Fingerprint Fingerprint `json:"fingerprint"`
+	CreatedAt   int64       `json:"createdAt"`
+	LastRun     int64       `json:"lastRun"`
+	CloudVer    int64       `json:"cloudVersion"`
+	SyncedAt    int64       `json:"syncedAt"`
+	KeepLocal   int64       `json:"keepLocalVersion,omitempty"` // user kept local over this cloud version
+	ChunkKey    string      `json:"chunkKey,omitempty"`         // incremental sync: per-profile chunk key (base64)
 	// Kernel: "" = custom kernel (Undetectable) when the device allows it,
 	// "chromium" = open-source Chromium / Chrome. Phones, tablets, Macs, Linux,
 	// Chromebooks and TVs always run on the open-source kernel.
