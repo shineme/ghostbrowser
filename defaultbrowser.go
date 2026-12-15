@@ -316,7 +316,7 @@ func (a *App) linksStartup() {
 	links.launch = a.launchToURL
 	links.showPicker = func(u string) {
 		a.showMainWindow()
-		wruntime.EventsEmit(a.ctx, "defaultbrowser:pick", u)
+		emitEvent(a.ctx, "defaultbrowser:pick", u)
 	}
 	links.report = func(id, name, u string, launched bool, err error) {
 		ev := LinkOpened{ProfileID: id, Name: name, URL: u, Launched: launched}
@@ -325,9 +325,9 @@ func (a *App) linksStartup() {
 		}
 		a.store.auditNamed("link", "defaultbrowser.open", id, name, err, u)
 		if launched && err == nil {
-			wruntime.EventsEmit(a.ctx, "profile:started", id)
+			emitEvent(a.ctx, "profile:started", id)
 		}
-		wruntime.EventsEmit(a.ctx, "defaultbrowser:opened", ev)
+		emitEvent(a.ctx, "defaultbrowser:opened", ev)
 		if err != nil { // the user clicked a link and nothing appeared: say why
 			a.showMainWindow()
 		}
@@ -459,7 +459,7 @@ func (a *App) DefaultBrowserStatus() DefaultBrowserStatus {
 func (a *App) emitDefaultBrowser() DefaultBrowserStatus {
 	st := a.DefaultBrowserStatus()
 	if a.ctx != nil {
-		wruntime.EventsEmit(a.ctx, "defaultbrowser:changed", st)
+		emitEvent(a.ctx, "defaultbrowser:changed", st)
 	}
 	return st
 }

@@ -227,14 +227,24 @@ type Settings struct {
 	NexSearchEngine string             `json:"nexSearchEngine,omitempty"` // --fingerprint-search-engine ("" = not passed)
 	ProfilesDir     string             `json:"profilesDir"`
 	APIPort         int                `json:"apiPort"`
-	APIEnabled      bool               `json:"apiEnabled"`
-	APIKey          string             `json:"apiKey"`    // required by the local API (X-API-Key header or ?key=)
-	APIKeyOff       bool               `json:"apiKeyOff"` // allow calls without the key (Host / Origin checks stay on)
-	DefaultOS       string             `json:"defaultOS"`
-	SyncServer      string             `json:"syncServer"`
-	SyncToken       string             `json:"syncToken"`
-	SyncPassword    string             `json:"syncPassword"`
-	AutoSyncOff     bool               `json:"autoSyncOff"` // auto sync is on by default once sync is configured
+	// 远程访问 (remote.go): web preview wall + remote control for other devices.
+	RemoteOn    bool   `json:"remoteOn,omitempty"`
+	RemotePort  int    `json:"remotePort,omitempty"`  // 0 = 25330
+	RemotePass  string `json:"remotePass,omitempty"`  // access password, at least 6 characters
+	RemoteScope string `json:"remoteScope,omitempty"` // lan (default) | local | any
+	// 公网访问 (tunnel.go)
+	RemoteTunnel   string `json:"remoteTunnel,omitempty"`   // "" | cloudflared | tailscale
+	RemoteCFToken  string `json:"remoteCFToken,omitempty"`  // named tunnel token ("" = quick tunnel)
+	RemoteCFHost   string `json:"remoteCFHost,omitempty"`   // hostname of the named tunnel, for display
+	RemoteGHMirror string `json:"remoteGHMirror,omitempty"` // optional GitHub download prefix
+	APIEnabled     bool   `json:"apiEnabled"`
+	APIKey         string `json:"apiKey"`    // required by the local API (X-API-Key header or ?key=)
+	APIKeyOff      bool   `json:"apiKeyOff"` // allow calls without the key (Host / Origin checks stay on)
+	DefaultOS      string `json:"defaultOS"`
+	SyncServer     string `json:"syncServer"`
+	SyncToken      string `json:"syncToken"`
+	SyncPassword   string `json:"syncPassword"`
+	AutoSyncOff    bool   `json:"autoSyncOff"` // auto sync is on by default once sync is configured
 	// Start-up prompt when the cloud has newer copies: wait this many seconds,
 	// then apply SyncPromptAction ("pull" or "keep"). 0 = apply at once, no prompt.
 	SyncPromptSecs   int    `json:"syncPromptSecs"`

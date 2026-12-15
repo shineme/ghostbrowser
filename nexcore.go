@@ -334,7 +334,7 @@ func (s *Store) nexArgs(p *Profile, fp Fingerprint, px *Proxy, st Settings, full
 		fmt.Sprintf("--remote-debugging-port=%d", port),
 		"--remote-allow-origins=http://127.0.0.1",
 		"--no-first-run", "--no-default-browser-check", "--disable-sync",
-		"--disable-features=Translate,MediaRouter",
+		"--disable-features=Translate,MediaRouter" + remoteFeatures(),
 		"--lang=" + firstLang(fp.Languages),
 	}
 	args = append(args, nexSpec(p, fp, st, fullVersion, major, exitIP).Flags()...)
@@ -342,6 +342,7 @@ func (s *Store) nexArgs(p *Profile, fp Fingerprint, px *Proxy, st Settings, full
 		args = append(args, "--user-agent="+fp.UserAgent)
 	}
 	args = append(args, launchFlags(fp)...)
+	args = append(args, remoteFlags()...)
 	switch {
 	case fp.WebRTC == "disabled":
 		args = append(args, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp")

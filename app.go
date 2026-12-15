@@ -25,13 +25,14 @@ func NewApp() *App { return &App{} }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	remoteApp = a
 	a.store = NewStore()
 	userLib.open(a.store.dir)
-	env.emit = func(s EnvStatus) { wruntime.EventsEmit(a.ctx, "env:setup", s) }
+	env.emit = func(s EnvStatus) { emitEvent(a.ctx, "env:setup", s) }
 	nexMgr.mu.Lock()
-	nexMgr.emit = func(p NexProgress) { wruntime.EventsEmit(a.ctx, "nex:kernel", p) }
+	nexMgr.emit = func(p NexProgress) { emitEvent(a.ctx, "nex:kernel", p) }
 	nexMgr.mu.Unlock()
-	nexAutoNotify = func(msg string) { wruntime.EventsEmit(a.ctx, "nex:auto", msg) }
+	nexAutoNotify = func(msg string) { emitEvent(a.ctx, "nex:auto", msg) }
 	vaultSt.init(a.store.dir)
 	hwPoolEnabled = func() bool { return !a.store.GetSettings().HWPoolOff }
 	hwUsedSignatures = func() map[string]int {
@@ -53,16 +54,18 @@ func (a *App) startup(ctx context.Context) {
 		env.Ensure(false)
 		a.store.PutSettings(applyToSettings(a.store.GetSettings()))
 	}()
-	a.store.onTransfer = func(e TransferEvent) { wruntime.EventsEmit(a.ctx, "sync:progress", e) }
-	a.store.onExitChange = func(e ExitChange) { wruntime.EventsEmit(a.ctx, "profile:exit-changed", e) }
-	globalAuto = &autoSyncer{s: a.store, busy: map[string]bool{}, emit: func(e SyncEvent) { wruntime.EventsEmit(a.ctx, "sync:event", e) }}
+	a.store.onTransfer = func(e TransferEvent) { emitEvent(a.ctx, "sync:progress", e) }
+	a.store.onExitChange = func(e ExitChange) { emitEvent(a.ctx, "profile:exit-changed", e) }
+	globalAuto = &autoSyncer{s: a.store, busy: map[string]bool{}, emit: func(e SyncEvent) { emitEvent(a.ctx, "sync:event", e) }}
 	runReg.onExit = func(id string) {
-		wruntime.EventsEmit(a.ctx, "profile:exit", id)
+		emitEvent(a.ctx, "profile:exit", id)
 		globalAuto.AfterExit(id)
 	}
 	runReg.beforeStop = func(id, ws string) { _ = snapshotSession(a.store.ProfileDir(id), a.store.GetSettings().DeviceID, ws) }
 	a.auto = globalAuto
 	api.start(a.store)
+	remote.restart(a.store)
+	tunnel.sync(a.store)
 	if err := mcpSrv.start(a.store, false); err != nil {
 		println("mcp:", err.Error())
 	}
@@ -409,7 +412,7 @@ func (a *App) ImportProxyList(list []Proxy, tag string) []Proxy {
 
 func (a *App) emitProxy(p Proxy) {
 	if a.ctx != nil {
-		wruntime.EventsEmit(a.ctx, "proxy:checked", p)
+		emitEvent(a.ctx, "proxy:checked", p)
 	}
 }
 
@@ -518,6 +521,8 @@ func (a *App) SaveSettings(s Settings) Settings {
 	keepDeviceLocal(&s, a.store.GetSettings()) // default browser: only SetDefaultProfile changes it
 	out := a.store.PutSettings(s)
 	api.restart(a.store)
+	remote.restart(a.store)
+	tunnel.sync(a.store)
 	return out
 }
 
@@ -560,7 +565,7 @@ func (a *App) EnvRecheck(force bool) EnvStatus {
 	go func() {
 		env.Ensure(force)
 		a.store.PutSettings(applyToSettings(a.store.GetSettings()))
-		wruntime.EventsEmit(a.ctx, "env:settings", a.store.GetSettings())
+		emitEvent(a.ctx, "env:settings", a.store.GetSettings())
 	}()
 	return env.snapshot()
 }
@@ -878,7 +883,7 @@ func (a *App) rpa() *rpaService {
 			emit: func(e RpaEvent) {
 				// Without a Wails context (tests, headless) EventsEmit would log.Fatal.
 				if a.ctx != nil && a.ctx.Value("events") != nil {
-					wruntime.EventsEmit(a.ctx, "rpa:event", e)
+					emitEvent(a.ctx, "rpa:event", e)
 				}
 			},
 			newDriver: newCDPDriver,
@@ -999,7 +1004,7 @@ func (a *App) arrangeHooks() {
 	}
 	groupSync.mu.Lock()
 	if groupSync.emit == nil && a.ctx != nil {
-		groupSync.emit = func(s SyncerState) { wruntime.EventsEmit(a.ctx, "syncer:event", s) }
+		groupSync.emit = func(s SyncerState) { emitEvent(a.ctx, "syncer:event", s) }
 	}
 	groupSync.mu.Unlock()
 }
@@ -1070,7 +1075,7 @@ func (a *App) KernelInstallStart(source, customURL string) (KernelProgress, erro
 	if kernelInst.emit == nil {
 		kernelInst.emit = func(p KernelProgress) {
 			if a.ctx != nil {
-				wruntime.EventsEmit(a.ctx, "kernel:install", p)
+				emitEvent(a.ctx, "kernel:install", p)
 			}
 		}
 	}
@@ -1082,7 +1087,7 @@ func (a *App) KernelInstallStart(source, customURL string) (KernelProgress, erro
 		s.ChromiumPath = path
 		a.store.PutSettings(s)
 		if a.ctx != nil {
-			wruntime.EventsEmit(a.ctx, "settings:changed", s)
+			emitEvent(a.ctx, "settings:changed", s)
 		}
 	})
 }
@@ -1157,7 +1162,7 @@ func (a *App) NormalizeSyncURL(u string) (string, error) { return normalizeURL(u
 func (a *App) recEmit() {
 	recordings.setEmit(func(st RecordState) {
 		if a.ctx != nil && a.ctx.Value("events") != nil {
-			wruntime.EventsEmit(a.ctx, "rpa:record", st)
+			emitEvent(a.ctx, "rpa:record", st)
 		}
 	})
 }
@@ -1400,8 +1405,8 @@ func (a *App) CheckTerminalDir(dir string) (string, error) { return resolveTermi
 // LaunchTerminal opens a new console window and remembers the choices.
 func (a *App) LaunchTerminal(req TerminalRequest) (TerminalSession, error) {
 	if terms.onEvent == nil {
-		terms.onEvent = func() { wruntime.EventsEmit(a.ctx, "terminal:changed", terms.list()) }
-		terms.onFail = func(x TerminalExit) { wruntime.EventsEmit(a.ctx, "terminal:failed", x) }
+		terms.onEvent = func() { emitEvent(a.ctx, "terminal:changed", terms.list()) }
+		terms.onFail = func(x TerminalExit) { emitEvent(a.ctx, "terminal:failed", x) }
 	}
 	st := a.store.GetSettings()
 	st.Terminal = &TerminalPrefs{Tool: req.Tool, Dir: req.Dir, EnvMode: req.EnvMode, ProfileID: req.ProfileID, TZ: req.TZ, Lang: req.Lang, Host: req.Host}
@@ -1442,7 +1447,7 @@ func (a *App) FirefoxInstallStart(channel string) (KernelProgress, error) {
 	if ffInst.emit == nil {
 		ffInst.emit = func(p KernelProgress) {
 			if a.ctx != nil {
-				wruntime.EventsEmit(a.ctx, "firefox:install", p)
+				emitEvent(a.ctx, "firefox:install", p)
 			}
 		}
 	}
@@ -1613,7 +1618,7 @@ func (a *App) watchShares() {
 			continue
 		}
 		if n, _ := a.store.SyncShares(); n > 0 && a.ctx != nil {
-			wruntime.EventsEmit(a.ctx, "shares:changed", n)
+			emitEvent(a.ctx, "shares:changed", n)
 		}
 	}
 }
@@ -1622,12 +1627,12 @@ func (a *App) watchShares() {
 
 func (a *App) appShellStartup() {
 	go cleanupOldExe()
-	upd.emit = func(name string, v any) { wruntime.EventsEmit(a.ctx, name, v) }
+	upd.emit = func(name string, v any) { emitEvent(a.ctx, name, v) }
 	upd.quit = a.quitApp
 	go upd.loop(a.store)
 	go func() {
 		st := catalogs.Refresh(a.store.dir, a.store.GetSettings())
-		wruntime.EventsEmit(a.ctx, "catalog:changed", st)
+		emitEvent(a.ctx, "catalog:changed", st)
 	}()
 	startTray(appTray{a})
 }

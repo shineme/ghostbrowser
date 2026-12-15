@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>GhostBrowser 远程访问</title>
+<style>
+:root{--bg:#060607;--card:#111114;--card2:#18181c;--card3:#202026;--hair:rgba(255,255,255,.07);--hair2:rgba(255,255,255,.12);--txt:#f4f4f6;--txt2:#b9b9c2;--txt3:#7d7d88;--a1:#b4a1ff;--a2:#8b6cff;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--r:14px;font-family:Inter,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.hide{display:none!important}
+.btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--hair);background:var(--card2);font-size:13px;font-weight:550;white-space:nowrap;transition:background .15s,border-color .15s,transform .1s}
+.btn:hover{background:var(--card3);border-color:var(--hair2)}.btn:active{transform:scale(.97)}
+a.btn{color:inherit;text-decoration:none}
+.btn.icon{width:34px;padding:0;justify-content:center}
+.btn.pri{background:linear-gradient(180deg,var(--a1),var(--a2));border-color:transparent;color:#120a2a}
+.btn:focus-visible,.inp:focus-visible{outline:2px solid var(--a1);outline-offset:2px}
+.btn:disabled{opacity:.45;cursor:default}
+svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.inp{height:34px;border-radius:10px;border:1px solid var(--hair);background:var(--card);padding:0 12px;font-size:13px;min-width:0}
+.inp:focus{border-color:color-mix(in srgb,var(--a1) 60%,transparent);outline:none}
+.sub{color:var(--txt3);font-size:12px}
+/* login */
+#login{min-height:100%;display:grid;place-items:center;padding:24px}
+.lg{width:min(380px,100%);background:var(--card);border:1px solid var(--hair);border-radius:22px;padding:28px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.lg .logo{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,var(--a1),var(--a2));color:#120a2a;margin-bottom:18px}
+.lg .logo svg{width:22px;height:22px}
+.lg h1{font-size:20px;margin:0 0 4px;font-weight:650}
+.lg form{display:flex;flex-direction:column;gap:10px;margin-top:20px}
+.lg .inp{height:42px;font-size:14px}.lg .btn{height:42px;justify-content:center;font-size:14px}
+.lg .msg{min-height:18px;color:var(--bad);font-size:12.5px}
+/* wall */
+#wall{min-height:100%;padding:20px clamp(14px,3vw,32px) 32px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.top h2{margin:0;font-size:20px;font-weight:650}
+.top .sp{flex:1}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.tile{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:var(--r);overflow:hidden;background:var(--card);text-align:left;padding:0;transition:transform .18s,border-color .18s,box-shadow .18s}
+.tile:hover:not(:disabled){transform:translateY(-2px);border-color:color-mix(in srgb,var(--a1) 55%,transparent);box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.shot{position:relative;aspect-ratio:16/10;background:var(--card3);display:grid;place-items:center;overflow:hidden}
+.shot img{width:100%;height:100%;object-fit:contain;object-position:top center;display:block;background:#000}
+.shot .ph{color:var(--txt3);font-size:12.5px}
+.shot .go{position:absolute;inset:auto 10px 10px auto;padding:5px 10px;border-radius:999px;background:rgba(0,0,0,.65);backdrop-filter:blur(6px);font-size:12px;font-weight:600;opacity:0;transform:translateY(4px);transition:.18s}
+.tile:hover .go{opacity:1;transform:none}
+.cap{display:flex;align-items:center;gap:8px;padding:11px 14px}
+.cap b{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap .sub{margin-left:auto;flex:none}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 20%,transparent);flex:none}
+.empty{display:grid;place-items:center;gap:8px;padding:80px 20px;color:var(--txt3);text-align:center;border:1px dashed var(--hair2);border-radius:var(--r)}
+/* control */
+#ctl{position:fixed;inset:0;display:flex;flex-direction:column;background:#000}
+.bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--card);border-bottom:1px solid var(--hair);flex:none}
+.bar .name{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.bar .addr{flex:1;min-width:80px}
+.bar select.inp{max-width:200px;padding-right:6px}
+.bar .stat{font-size:11.5px;color:var(--txt3);font-variant-numeric:tabular-nums;white-space:nowrap;padding:0 4px}
+.badge{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--a1);color:#120a2a;font-size:10.5px;font-weight:700;display:grid;place-items:center}
+.rel{position:relative}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;touch-action:none}
+#screen{max-width:100%;max-height:100%;display:block;user-select:none;-webkit-user-drag:none;cursor:default;outline:none}
+#kb{position:absolute;left:0;bottom:0;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;font-size:16px}
+.veil{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.55);color:var(--txt2);font-size:13.5px;text-align:center;padding:20px}
+.spin{width:22px;height:22px;border-radius:50%;border:2px solid var(--hair2);border-top-color:var(--a1);animation:sp .8s linear infinite;margin:0 auto 10px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.panel{position:absolute;top:10px;right:10px;width:min(360px,calc(100vw - 20px));max-height:60vh;overflow:auto;background:var(--card);border:1px solid var(--hair2);border-radius:var(--r);box-shadow:0 20px 60px rgba(0,0,0,.6);padding:12px;z-index:5}
+.panel h4{margin:2px 4px 10px;font-size:13px}
+.dl{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px}
+.dl:hover{background:var(--card2)}
+.dl .t{flex:1;min-width:0}.dl .t b{display:block;font-size:12.5px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prog{height:3px;border-radius:2px;background:var(--card3);margin-top:5px;overflow:hidden}.prog i{display:block;height:100%;background:var(--a1)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--hair2);border-radius:12px;padding:10px 14px;font-size:13px;z-index:9;box-shadow:0 14px 40px rgba(0,0,0,.5);max-width:calc(100vw - 30px)}
+@media (max-width:760px){.bar{flex-wrap:wrap}.bar .addr{order:9;flex-basis:100%}.bar .name{max-width:110px}.bar .stat,.desk{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg style="display:none"><symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5 21V10a7 7 0 0 1 14 0v11l-2.5-2-2.3 2-2.2-2-2.2 2-2.3-2z"/><circle cx="9.5" cy="10.5" r="1"/><circle cx="14.5" cy="10.5" r="1"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol><symbol id="i-fwd" viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></symbol>
+<symbol id="i-reload" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol>
+<symbol id="i-kb" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol><symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></symbol></svg>
+
+<main id="login" class="hide">
+  <div class="lg">
+    <div class="logo"><svg><use href="#i-ghost"/></svg></div>
+    <h1>GhostBrowser 远程访问</h1>
+    <div class="sub">输入主机上设置的访问密码</div>
+    <form id="lgf"><input class="inp" id="pw" type="password" autocomplete="current-password" placeholder="访问密码" autofocus><div class="msg" id="lgmsg"></div><button class="btn pri" id="lgb">进入</button></form>
+  </div>
+</main>
+
+<main id="wall" class="hide">
+  <div class="top"><div><h2>预览墙</h2><div class="sub" id="wsub">正在读取运行中的窗口…</div></div><span class="sp"></span><a class="btn" id="toapp" href="/app" title="环境管理"><svg><use href="#i-grid"/></svg><span class="desk">环境管理</span></a><button class="btn" id="logout" title="退出"><svg><use href="#i-out"/></svg><span class="desk">退出</span></button></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<section id="ctl" class="hide">
+  <div class="bar">
+    <button class="btn icon" id="toWall" title="返回预览墙"><svg><use href="#i-grid"/></svg></button>
+    <span class="name"><span class="dot"></span><span id="cname"></span></span>
+    <button class="btn icon" id="bBack" title="后退"><svg><use href="#i-back"/></svg></button>
+    <button class="btn icon desk" id="bFwd" title="前进"><svg><use href="#i-fwd"/></svg></button>
+    <button class="btn icon" id="bReload" title="刷新"><svg><use href="#i-reload"/></svg></button>
+    <form id="navf" class="addr" style="display:flex"><input class="inp" id="addr" style="flex:1" placeholder="输入网址或搜索" autocomplete="off" spellcheck="false"></form>
+    <select class="inp desk" id="tabs" title="标签页"></select>
+    <button class="btn icon" id="bNew" title="新标签页"><svg><use href="#i-plus"/></svg></button>
+    <button class="btn icon" id="bKb" title="键盘"><svg><use href="#i-kb"/></svg></button>
+    <select class="inp desk" id="qual" title="画质"><option value="45,1280">流畅</option><option value="65,1600" selected>标准</option><option value="85,2560">高清</option></select>
+    <span class="rel"><button class="btn icon" id="bDl" title="下载的文件"><svg><use href="#i-dl"/></svg></button><span class="badge hide" id="dlN"></span></span>
+    <button class="btn icon desk" id="bFull" title="全屏"><svg><use href="#i-full"/></svg></button>
+    <span class="stat" id="stat"></span>
+  </div>
+  <div id="stage">
+    <img id="screen" alt="" draggable="false" tabindex="-1">
+    <textarea id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+    <div class="veil" id="veil"><div><div class="spin"></div><span id="veilT">正在连接窗口…</span></div></div>
+    <div class="panel hide" id="dlp"><h4>下载的文件</h4><div id="dlList"></div><div class="sub" style="padding:6px 8px">在远程窗口里下载的文件会出现在这里，点一下保存到这台设备。</div></div>
+  </div>
+</section>
+<div class="toast hide" id="toast"></div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const api = (p, o) => fetch(p, Object.assign({ credentials: 'same-origin' }, o || {}));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+let toastT; const toast = m => { const t = $('toast'); t.textContent = m; t.classList.remove('hide'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hide'), 3200); };
+const show = v => { ['login', 'wall', 'ctl'].forEach(k => $(k).classList.toggle('hide', k !== v)); };
+
+// ---------- login ----------
+const afterLogin = () => { if (new URLSearchParams(location.search).get('next') === 'app') { location.href = '/app'; return; } openWall(); };
+async function boot() {
+  try { const r = await (await api('/api/login')).json(); if (r.ok) return afterLogin(); } catch (e) {}
+  show('login'); $('pw').focus();
+}
+$('lgf').onsubmit = async e => {
+  e.preventDefault(); $('lgb').disabled = true; $('lgmsg').textContent = '';
+  try {
+    const r = await api('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('pw').value }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) { $('pw').value = ''; afterLogin(); } else { $('lgmsg').textContent = j.error || '登录失败'; $('pw').select(); }
+  } catch (e) { $('lgmsg').textContent = '连不上主机'; }
+  $('lgb').disabled = false;
+};
+$('logout').onclick = async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); stopWall(); show('login'); };
+const authFail = r => { if (r.status === 401) { stopWall(); show('login'); throw new Error('401'); } return r; };
+
+// ---------- wall ----------
+let wallT, thumbT, rows = [], thumbIdx = 0;
+async function loadList() {
+  try {
+    const j = await (await api('/api/list').then(authFail)).json();
+    rows = j.data || [];
+    renderWall();
+  } catch (e) {}
+}
+function renderWall() {
+  $('wsub').textContent = rows.length ? `${rows.length} 个运行中的窗口 · 点一个开始远程操作` : '没有运行中的窗口';
+  const g = $('grid'), have = new Set();
+  if (!rows.length) { g.innerHTML = '<div class="empty" style="grid-column:1/-1"><svg style="width:28px;height:28px"><use href="#i-grid"/></svg><b style="color:var(--txt2)">没有运行中的环境</b><span>在主机上启动环境后，这里会自动出现</span></div>'; return; }
+  g.querySelector('.empty')?.remove();
+  rows.forEach(r => {
+    have.add(r.id);
+    let t = g.querySelector(`[data-id="${CSS.escape(r.id)}"]`);
+    if (!t) {
+      t = document.createElement('button'); t.className = 'tile'; t.dataset.id = r.id;
+      t.innerHTML = `<div class="shot"><span class="ph">${r.ok ? '正在获取画面…' : '这个内核不支持远程操作'}</span><img class="hide" alt=""><span class="go">远程操作</span></div><div class="cap"><span class="dot"></span><b></b><span class="sub"></span></div>`;
+      t.onclick = () => r.ok ? openCtl(r) : toast('Firefox 内核不支持远程操作');
+      t.disabled = !r.ok; g.appendChild(t);
+    }
+    t.querySelector('b').textContent = r.name || r.id;
+    t.querySelector('.sub').textContent = [r.group, r.os].filter(Boolean).join(' · ');
+  });
+  g.querySelectorAll('.tile').forEach(t => { if (!have.has(t.dataset.id)) t.remove(); });
+}
+function nextThumb() {
+  const ok = rows.filter(r => r.ok);
+  if (!ok.length || $('wall').classList.contains('hide')) { thumbT = setTimeout(nextThumb, 1500); return; }
+  const r = ok[thumbIdx++ % ok.length];
+  const t = $('grid').querySelector(`[data-id="${CSS.escape(r.id)}"]`);
+  const im = new Image();
+  const done = () => { thumbT = setTimeout(nextThumb, Math.max(250, 2000 / ok.length)); };
+  im.onload = () => { if (t) { const el = t.querySelector('img'); el.src = im.src; el.classList.remove('hide'); t.querySelector('.ph')?.remove(); } done(); };
+  im.onerror = done;
+  im.src = '/api/thumb?id=' + encodeURIComponent(r.id) + '&t=' + Date.now();
+}
+function openWall() { show('wall'); stopWall(); loadList(); wallT = setInterval(loadList, 3000); nextThumb(); }
+function stopWall() { clearInterval(wallT); clearTimeout(thumbT); }
+
+// ---------- control ----------
+let ws, cur, devW = 0, devH = 0, frames = 0, fpsT, alive = false, retry, dls = {};
+const screen = $('screen'), kb = $('kb');
+function openCtl(r) {
+  stopWall(); cur = r; alive = true; dls = {};
+  $('cname').textContent = r.name || r.id; show('ctl'); veil('正在连接窗口…'); renderDl(); connect();
+  clearInterval(fpsT); fpsT = setInterval(() => { $('stat').textContent = frames ? frames + ' fps' : ''; frames = 0; }, 1000);
+}
+function closeCtl() { alive = false; clearTimeout(retry); clearInterval(fpsT); try { ws && ws.close(); } catch (e) {} ws = null; $('dlp').classList.add('hide'); openWall(); }
+$('toWall').onclick = closeCtl;
+function veil(t) { $('veil').classList.remove('hide'); $('veilT').textContent = t; }
+function connect() {
+  const u = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws?id=' + encodeURIComponent(cur.id);
+  const s = new WebSocket(u); ws = s; let bye = false;
+  s.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.t === 'frame') { devW = m.w; devH = m.h; screen.src = 'data:image/jpeg;base64,' + m.data; frames++; $('veil').classList.add('hide'); }
+    else if (m.t === 'tabs') renderTabs(m.tabs);
+    else if (m.t === 'dl') onDl(m);
+    else if (m.t === 'err') toast(m.msg);
+    else if (m.t === 'bye') { bye = true; veil(m.msg); toast(m.msg); setTimeout(() => alive && closeCtl(), 1800); }
+  };
+  s.onclose = () => { if (ws !== s || !alive || bye) return; veil('连接断开，正在重连…'); retry = setTimeout(connect, 2000); };
+}
+const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
+
+function renderTabs(tabs) {
+  const sel = $('tabs'); sel.innerHTML = '';
+  tabs.forEach(t => { const o = document.createElement('option'); o.value = t.id; o.textContent = (t.title || t.url || '新标签页').slice(0, 40); o.selected = t.active; sel.appendChild(o); if (t.active && document.activeElement !== $('addr')) $('addr').value = t.url === 'about:blank' ? '' : t.url; });
+}
+$('tabs').onchange = e => send({ t: 'tab', id: e.target.value });
+$('bNew').onclick = () => { send({ t: 'newtab' }); setTimeout(() => $('addr').focus(), 400); };
+$('bBack').onclick = () => send({ t: 'back' });
+$('bFwd').onclick = () => send({ t: 'forward' });
+$('bReload').onclick = () => send({ t: 'reload' });
+$('navf').onsubmit = e => { e.preventDefault(); send({ t: 'nav', url: $('addr').value }); $('addr').blur(); focusKb(); };
+$('qual').onchange = e => { const [q, w] = e.target.value.split(',').map(Number); send({ t: 'quality', q, w }); };
+$('bFull').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('ctl').requestFullscreen?.();
+$('bKb').onclick = () => { kb.focus(); };
+
+// pointer → page coordinates
+const rel = e => { const r = screen.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
+const mods = e => (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+const BTN = ['left', 'middle', 'right'];
+let lastDown = { t: 0, x: 0, y: 0, n: 0 }, moveQ = null, touch = null;
+function focusKb() { if (document.activeElement !== kb) kb.focus({ preventScroll: true }); }
+screen.addEventListener('contextmenu', e => e.preventDefault());
+screen.addEventListener('pointerdown', e => {
+  e.preventDefault(); $('dlp').classList.add('hide');
+  if (e.pointerType === 'touch') { touch = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, t: Date.now() }; screen.setPointerCapture(e.pointerId); return; }
+  focusKb(); screen.setPointerCapture(e.pointerId);
+  const p = rel(e), now = Date.now();
+  const near = Math.abs(e.clientX - lastDown.x) < 6 && Math.abs(e.clientY - lastDown.y) < 6;
+  lastDown = { t: now, x: e.clientX, y: e.clientY, n: (now - lastDown.t < 450 && near) ? Math.min(lastDown.n + 1, 3) : 1 };
+  send({ t: 'mouse', type: 'mousePressed', x: p.x, y: p.y, button: BTN[e.button] || 'left', buttons: e.buttons, clickCount: lastDown.n, mod: mods(e) });
+});
+screen.addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch') {
+    if (!touch || touch.id !== e.pointerId) return;
+    const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+    if (Math.abs(e.clientX - touch.x0) + Math.abs(e.clientY - touch.y0) > 8) touch.moved = true;
+    if (touch.moved) { const p = rel(e); send({ t: 'wheel', x: p.x, y: p.y, dx: -dx * 1.6, dy: -dy * 1.6, mod: 0 }); }
+    touch.x = e.clientX; touch.y = e.clientY; return;
+  }
+  const p = rel(e);
+  if (!moveQ) requestAnimationFrame(() => { send(moveQ); moveQ = null; });
+  moveQ = { t: 'mouse', type: 'mouseMoved', x: p.x, y: p.y, button: e.buttons & 1 ? 'left' : e.buttons & 2 ? 'right' : e.buttons & 4 ? 'middle' : 'none', buttons: e.buttons, mod: mods(e) };
+});
+screen.addEventListener('pointerup', e => {
+  if (e.pointerType === 'touch') {
+    if (touch && !touch.moved) { const p = rel(e); const long = Date.now() - touch.t > 550; const b = long ? 'right' : 'left';
+      send({ t: 'mouse', type: 'mouseMoved', x: p.x, y: p.y, button: 'none', buttons: 0 });
+      send({ t: 'mouse', type: 'mousePressed', x: p.x, y: p.y, button: b, buttons: long ? 2 : 1, clickCount: 1 });
+      send({ t: 'mouse', type: 'mouseReleased', x: p.x, y: p.y, button: b, buttons: 0, clickCount: 1 }); }
+    touch = null; return;
+  }
+  const p = rel(e);
+  send({ t: 'mouse', type: 'mouseReleased', x: p.x, y: p.y, button: BTN[e.button] || 'left', buttons: e.buttons, clickCount: lastDown.n, mod: mods(e) });
+});
+screen.addEventListener('wheel', e => {
+  e.preventDefault(); const p = rel(e), k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1;
+  send({ t: 'wheel', x: p.x, y: p.y, dx: e.deltaX * k, dy: e.deltaY * k, mod: mods(e) });
+}, { passive: false });
+
+// keyboard: plain characters go as key events with text; IME and mobile keyboards go as text
+const keyCode = e => e.keyCode || ({ Enter: 13, Backspace: 8, Tab: 9, Escape: 27, Delete: 46, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35, PageUp: 33, PageDown: 34 }[e.key] || 0);
+kb.addEventListener('keydown', e => {
+  if (e.isComposing || e.key === 'Process' || e.key === 'Unidentified') return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return; // handled by the paste event
+  const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey;
+  const text = printable ? e.key : e.key === 'Enter' ? '\r' : '';
+  send({ t: 'key', type: text ? 'keyDown' : 'rawKeyDown', key: e.key, code: e.code, keyCode: keyCode(e), text, mod: mods(e), loc: e.location });
+  e.preventDefault();
+});
+kb.addEventListener('keyup', e => {
+  if (e.key === 'Process' || e.key === 'Unidentified') return;
+  send({ t: 'key', type: 'keyUp', key: e.key, code: e.code, keyCode: keyCode(e), mod: mods(e), loc: e.location }); e.preventDefault();
+});
+kb.addEventListener('compositionend', e => { if (e.data) send({ t: 'text', text: e.data }); kb.value = ''; });
+kb.addEventListener('input', e => {
+  if (e.isComposing) return;
+  if (e.inputType === 'insertText' && e.data) send({ t: 'text', text: e.data });
+  else if (e.inputType === 'deleteContentBackward') { send({ t: 'key', type: 'rawKeyDown', key: 'Backspace', code: 'Backspace', keyCode: 8 }); send({ t: 'key', type: 'keyUp', key: 'Backspace', code: 'Backspace', keyCode: 8 }); }
+  else if (e.inputType === 'insertLineBreak') { send({ t: 'key', type: 'keyDown', key: 'Enter', code: 'Enter', keyCode: 13, text: '\r' }); send({ t: 'key', type: 'keyUp', key: 'Enter', code: 'Enter', keyCode: 13 }); }
+  kb.value = '';
+});
+kb.addEventListener('paste', e => { const t = e.clipboardData?.getData('text'); if (t) send({ t: 'text', text: t }); e.preventDefault(); });
+
+// downloads
+function onDl(m) { dls[m.guid] = Object.assign(dls[m.guid] || {}, m); renderDl(); if (m.state === 'completed') { toast('下载完成：' + (m.name || '')); loadDl(); } }
+async function loadDl() {
+  if (!cur) return;
+  try { const j = await (await api('/api/downloads?id=' + encodeURIComponent(cur.id))).json(); renderDl(j.data || []); } catch (e) {}
+}
+let files = [];
+function renderDl(list) {
+  if (list) files = list;
+  const live = Object.values(dls).filter(d => d.state === 'inProgress');
+  const n = files.length + live.length; $('dlN').textContent = n; $('dlN').classList.toggle('hide', !n);
+  $('dlList').innerHTML = live.map(d => `<div class="dl"><svg><use href="#i-dl"/></svg><div class="t"><b>${esc(d.name)}</b><div class="prog"><i style="width:${d.total ? Math.round(d.received / d.total * 100) : 30}%"></i></div></div><span class="sub">${d.total ? size(d.received) + ' / ' + size(d.total) : size(d.received || 0)}</span></div>`).join('')
+    + files.map(f => `<a class="dl" style="color:inherit;text-decoration:none" href="/api/download?id=${encodeURIComponent(cur.id)}&name=${encodeURIComponent(f.name)}" download="${esc(f.name)}"><svg><use href="#i-dl"/></svg><div class="t"><b>${esc(f.name)}</b><span class="sub">${new Date(f.time).toLocaleString()}</span></div><span class="sub">${size(f.size)}</span></a>`).join('')
+    || '<div class="sub" style="padding:8px">还没有下载的文件</div>';
+}
+$('bDl').onclick = () => { const p = $('dlp'); p.classList.toggle('hide'); if (!p.classList.contains('hide')) loadDl(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('dlp').classList.contains('hide') && document.activeElement !== kb) $('dlp').classList.add('hide'); });
+
+boot();
+})();
+</script>
+</body>
+</html>

@@ -809,7 +809,7 @@ func mergeCheck(dst *Proxy, r Proxy) {
 
 func (a *App) emitCore(st CoreStatus) {
 	if a.ctx != nil && a.ctx.Value("events") != nil {
-		wruntime.EventsEmit(a.ctx, "core:status", st)
+		emitEvent(a.ctx, "core:status", st)
 	}
 }
 

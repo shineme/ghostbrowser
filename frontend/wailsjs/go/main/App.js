@@ -1029,3 +1029,35 @@ export function SyncTypeText(arg1,arg2,arg3,arg4) {
 export function LiveSnapshots(arg1) {
   return window['go']['main']['App']['LiveSnapshots'](arg1);
 }
+
+export function RemoteStatus() {
+  return window['go']['main']['App']['RemoteStatus']();
+}
+
+export function RemoteKickAll() {
+  return window['go']['main']['App']['RemoteKickAll']();
+}
+
+export function RemoteGenPassword() {
+  return window['go']['main']['App']['RemoteGenPassword']();
+}
+
+export function TunnelStatus() {
+  return window['go']['main']['App']['TunnelStatus']();
+}
+
+export function TunnelInstall(arg1) {
+  return window['go']['main']['App']['TunnelInstall'](arg1);
+}
+
+export function TailscaleLogin() {
+  return window['go']['main']['App']['TailscaleLogin']();
+}
+
+export function TailscaleServe(arg1) {
+  return window['go']['main']['App']['TailscaleServe'](arg1);
+}
+
+export function TunnelRestart() {
+  return window['go']['main']['App']['TunnelRestart']();
+}

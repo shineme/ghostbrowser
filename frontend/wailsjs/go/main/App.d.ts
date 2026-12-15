@@ -515,3 +515,13 @@ export function HWPoolStats():Promise<any>;
 export function SyncTypeText(arg1:any,arg2:any,arg3:any,arg4:any):Promise<any>;
 
 export function LiveSnapshots(arg1:any):Promise<Array<any>>;
+
+export function RemoteStatus():Promise<any>;
+export function RemoteKickAll():Promise<void>;
+export function RemoteGenPassword():Promise<string>;
+
+export function TunnelStatus():Promise<any>;
+export function TunnelInstall(arg1:string):Promise<void>;
+export function TailscaleLogin():Promise<void>;
+export function TailscaleServe(arg1:boolean):Promise<void>;
+export function TunnelRestart():Promise<void>;

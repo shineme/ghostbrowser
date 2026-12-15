@@ -5,6 +5,7 @@ import './graphite.css'
 import './themes-gen.css'
 import './themes.css'
 import './moltparity.css'
+import './mobile.css'
 import { bootTheme } from './theme'
 bootTheme()
 import App from './App'

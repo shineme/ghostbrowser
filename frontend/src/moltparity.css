@@ -224,3 +224,72 @@
 .lw-cap b { flex: none; max-width: 45%; font-weight: 550; }
 .lw-cap .sub { min-width: 0; }
 .sd-card.sd-type { margin-top: 0; }
+
+/* ---------- remote access card ---------- */
+#remote-card .head { position: relative; }
+.rm-state { margin-left: auto; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 550; color: var(--txt-3); background: var(--card-2); box-shadow: var(--edge); white-space: nowrap; }
+.rm-state.on { color: var(--ok); }
+.rm-state.on i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+.rm-state.bad { color: var(--bad); }
+.rm-pw { display: flex; gap: 8px; align-items: center; }
+.rm-pw input { flex: 1; min-width: 0; font-family: var(--mono, ui-monospace, monospace); }
+.rm-note { display: flex; align-items: center; gap: 7px; font-size: 12.5px; padding: 8px 10px; border-radius: 10px; margin-top: 8px; }
+.rm-note.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+.rm-note.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); }
+.rm-urls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.rm-urls .sub { color: var(--txt-3); font-size: 12px; margin-right: 2px; }
+.rm-url { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 9px; border: 0; background: var(--card-2); box-shadow: var(--edge); color: var(--txt); font-size: 12.5px; cursor: pointer; transition: background .15s; max-width: 100%; }
+.rm-url:hover { background: var(--card-3); }
+.rm-url code, .rm-help code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-url svg { color: var(--txt-3); flex: none; }
+.rm-help { margin-top: 14px; border-top: 1px solid var(--hair); padding-top: 12px; }
+.rm-help summary { cursor: pointer; font-size: 13px; font-weight: 550; color: var(--txt-2); list-style: none; display: flex; align-items: center; gap: 6px; }
+.rm-help summary::before { content: '›'; display: inline-block; transition: transform .15s; color: var(--txt-3); }
+.rm-help[open] summary::before { transform: rotate(90deg); }
+.rm-help-b { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+.rm-help-b > div { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; font-size: 12.5px; line-height: 1.6; color: var(--txt-2); }
+.rm-help-b b { color: var(--txt); font-weight: 600; }
+.rm-help-b .sub { color: var(--txt-3); font-size: 12px; }
+.rm-help code { background: var(--card-2); padding: 1px 5px; border-radius: 5px; }
+
+/* ---------- public access (tunnel) ---------- */
+.tn { margin-top: 16px; border-top: 1px solid var(--hair); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tn-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.tn-h b { font-size: 13.5px; font-weight: 600; }
+.tn-h .sub { color: var(--txt-3); font-size: 12px; }
+.tn-state { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 550; padding: 3px 10px; border-radius: 999px; background: var(--card-2); box-shadow: var(--edge); color: var(--txt-2); }
+.tn-state.on { color: var(--ok); } .tn-state.warn { color: var(--warn); }
+.tn-state.on i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+.tn-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tn-opt { position: relative; display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 12px; border-radius: 12px; border: 0; background: var(--card-2); box-shadow: var(--edge); color: var(--txt); cursor: pointer; transition: background .15s, box-shadow .15s; }
+.tn-opt:hover { background: var(--card-3); }
+.tn-opt.on { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent, #a78bfa) 70%, transparent); background: color-mix(in srgb, var(--accent, #a78bfa) 8%, var(--card-2)); }
+.tn-opt > span:nth-child(2) { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tn-opt b { font-size: 13px; font-weight: 600; }
+.tn-opt > span:nth-child(2) > span { font-size: 11.5px; color: var(--txt-3); line-height: 1.45; }
+.tn-r { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--txt-3); flex: none; margin-top: 2px; transition: box-shadow .15s; }
+.tn-opt.on .tn-r { box-shadow: inset 0 0 0 4px var(--accent, #a78bfa); }
+.tn-tag { position: absolute; top: 10px; right: 10px; font-size: 10.5px; color: var(--txt-3); }
+.tn-tag.ok { color: var(--ok); }
+.tn-box { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--card-2) 60%, transparent); box-shadow: var(--edge); }
+.tn-box > .grid2, .tn-box > .field, .tn-box > label { width: 100%; }
+.tn-box-t { font-size: 12.5px; line-height: 1.6; color: var(--txt-2); }
+.tn-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.tn-prog { display: flex; align-items: center; gap: 10px; width: 100%; }
+.tn-prog > div { flex: 1; height: 6px; border-radius: 3px; background: var(--card-3); overflow: hidden; }
+.tn-prog i { display: block; height: 100%; background: var(--accent, #a78bfa); transition: width .3s; }
+.tn-prog span { font-size: 12px; color: var(--txt-3); min-width: 34px; text-align: right; }
+.rm-url.hi { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent); }
+.tn-foot { color: var(--txt-3); font-size: 12px; line-height: 1.55; }
+.tn-log-b { border: 0; background: none; color: var(--txt-3); font-size: 12px; cursor: pointer; padding: 0; }
+.tn-log-b:hover { color: var(--txt-2); }
+.tn-log pre { margin: 8px 0 0; max-height: 180px; overflow: auto; padding: 10px; border-radius: 10px; background: var(--card); box-shadow: var(--edge); font-size: 11.5px; line-height: 1.55; color: var(--txt-2); white-space: pre-wrap; word-break: break-all; }
+@media (max-width: 900px) { .tn-pick { grid-template-columns: 1fr; } }
+
+/* ---------- running inside the remote 管理后台 ---------- */
+.winctl.remote { display: flex; align-items: center; gap: 8px; }
+.winctl.remote .rm-badge { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 30%, transparent); }
+.winctl.remote .rm-badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.winctl.remote .rm-back { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 9px; font-size: 12.5px; font-weight: 550; color: var(--txt); text-decoration: none; background: var(--card-2); box-shadow: var(--edge); }
+.winctl.remote .rm-back:hover { background: var(--card-3); }
+.rm-lockednote { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--txt-2); padding: 10px 12px; border-radius: 10px; background: var(--card-2); box-shadow: var(--edge); margin-bottom: 12px; }

@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"gopkg.in/yaml.v3"
 )
 
@@ -1143,7 +1142,7 @@ func (s *Store) dueSubscriptions(now time.Time) []string {
 
 func (a *App) emitSubs() {
 	if a.ctx != nil && a.ctx.Value("events") != nil {
-		wruntime.EventsEmit(a.ctx, "subs:updated", a.store.ListSubscriptions())
+		emitEvent(a.ctx, "subs:updated", a.store.ListSubscriptions())
 	}
 }
 
