@@ -32,6 +32,16 @@ func (a *App) startup(ctx context.Context) {
 	nexMgr.emit = func(p NexProgress) { wruntime.EventsEmit(a.ctx, "nex:kernel", p) }
 	nexMgr.mu.Unlock()
 	nexAutoNotify = func(msg string) { wruntime.EventsEmit(a.ctx, "nex:auto", msg) }
+	hwPoolEnabled = func() bool { return !a.store.GetSettings().HWPoolOff }
+	hwUsedSignatures = func() map[string]int {
+		m := map[string]int{}
+		for _, p := range a.store.ListProfiles() {
+			if s := fpHWSignature(p.Fingerprint); s != "" {
+				m[s]++
+			}
+		}
+		return m
+	}
 	// The EXE ships alone: install the custom Chromium and fingerprint kit on
 	// first run, then point the store at whatever ended up on disk.
 	st := applyToSettings(a.store.GetSettings())
@@ -1451,7 +1461,37 @@ func (a *App) FirefoxDownloadPage() { wruntime.BrowserOpenURL(a.ctx, firefoxDown
 // CreateTypedProfilesKernel is CreateTypedProfiles with a kernel choice:
 // "firefox" creates desktop / laptop Firefox environments, anything else
 // behaves exactly like CreateTypedProfiles.
+// osName "tpl" rolls the system per environment from the 新建环境模板; every
+// environment then takes the template's fixed recipe.
 func (a *App) CreateTypedProfilesKernel(prefix, devType, osName string, count int, proxyID, group, kernel string) []Profile {
+	tpl := a.store.GetSettings().NewTpl
+	if kernel == "" {
+		kernel = tpl.Kernel
+	}
+	var made []Profile
+	if osName == "tpl" {
+		if count < 1 {
+			count = 1
+		}
+		for i := 1; i <= count; i++ {
+			name := prefix
+			if count > 1 {
+				name = prefix + "-" + itoa(i)
+			}
+			dt, os := tpl.tplOS()
+			made = append(made, a.createTypedProfilesKernel(name, dt, os, 1, proxyID, group, kernel)...)
+		}
+	} else {
+		made = a.createTypedProfilesKernel(prefix, devType, osName, count, proxyID, group, kernel)
+	}
+	for i := range made {
+		applyTemplate(&made[i], tpl)
+		made[i] = a.store.PutProfile(made[i])
+	}
+	return made
+}
+
+func (a *App) createTypedProfilesKernel(prefix, devType, osName string, count int, proxyID, group, kernel string) []Profile {
 	if kernel == "nexcore" && nexOK(Fingerprint{OS: osName, DeviceType: devType}) {
 		return a.createNexProfiles(prefix, devType, osName, count, proxyID, group)
 	}

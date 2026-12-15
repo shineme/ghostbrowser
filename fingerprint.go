@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"ghostbrowser/internal/fontpool"
 	"math/rand"
 	"regexp"
 	"time"
@@ -62,6 +63,15 @@ func subsetFonts(r *rand.Rand, all []string) []string {
 	return out
 }
 
+// profileFonts: the stock factory fonts of the OS plus a seeded share of its
+// optional packages (internal/fontpool); other device OSes keep the old pools.
+func profileFonts(r *rand.Rand, osName string, seed int64) []string {
+	if fontpool.Supported(osName) {
+		return fontpool.Pick(osName, fontpool.Seed(seed))
+	}
+	return subsetFonts(r, fontsFor(osName))
+}
+
 func buildUA(osName, osVer, major string) (ua, platform string) {
 	switch osName {
 	case "macos":
@@ -102,6 +112,15 @@ func GenerateTyped(devType, osName, browserMajor string) Fingerprint {
 		devType, osName, pool = "desktop", "windows", PresetsByType("desktop", "windows")
 	}
 	d := pick(r, pool)
+	platVer := ""
+	if hwPoolEnabled() && (devType == "desktop" || devType == "laptop") && (osName == "windows" || osName == "macos") {
+		if c, _, ok := hwPick(r, osName, devType); ok {
+			ver, pv := splitHWVer(c.OSVer)
+			platVer = pv
+			d = DevicePreset{Name: c.Label, OS: c.OS, OSVersion: ver, Vendor: c.Vendor, Renderer: c.Renderer,
+				Width: c.W, Height: c.H, DPR: c.DPR, Cores: c.Cores, Memory: c.Memory, DeviceType: c.Type}
+		}
+	}
 	if d.DeviceType != "" {
 		devType = d.DeviceType
 	}
@@ -109,9 +128,10 @@ func GenerateTyped(devType, osName, browserMajor string) Fingerprint {
 	if m := uaMajor(ua); m != "" {
 		browserMajor = m
 	}
+	seed := r.Int63n(1 << 40)
 	return Fingerprint{
 		OS: d.OS, DeviceType: devType, DeviceModel: d.Model, DeviceName: d.DeviceName,
-		OSVersion: d.OSVersion, BrowserVersion: browserMajor,
+		OSVersion: d.OSVersion, PlatformVersion: platVer, BrowserVersion: browserMajor,
 		UserAgent: ua, Platform: platform,
 		ScreenWidth: d.Width, ScreenHeight: d.Height, PixelRatio: d.DPR, ColorDepth: 24,
 		HardwareConc: d.Cores, DeviceMemory: d.Memory, MaxTouchPoints: d.Touch,
@@ -119,9 +139,9 @@ func GenerateTyped(devType, osName, browserMajor string) Fingerprint {
 		Languages: []string{"en-US", "en"}, LanguageFromIP: true,
 		Timezone: "America/New_York", TimezoneFromIP: true, GeoFromIP: true,
 		CanvasNoise: true, AudioNoise: true, WebGLNoise: true, ClientRectNoise: true,
-		NoiseSeed: r.Int63n(1 << 40),
+		NoiseSeed: seed,
 		WebRTC:    "proxy",
-		Fonts:     subsetFonts(r, fontsFor(d.OS)),
+		Fonts:     profileFonts(r, d.OS, seed),
 	}
 }
 

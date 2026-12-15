@@ -289,6 +289,8 @@ func nexSpec(p *Profile, fp Fingerprint, st Settings, fullVersion string, major 
 		sp.PlatformVersion = "15.0.0"
 		if fp.OSVersion == "10" {
 			sp.PlatformVersion = "10.0.0"
+		} else if fp.PlatformVersion != "" {
+			sp.PlatformVersion = fp.PlatformVersion
 		}
 	} else {
 		sp.Platform, sp.PlatformVersion = "macos", dotted(fp.OSVersion)
