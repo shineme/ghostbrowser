@@ -504,4 +504,4 @@ func runMcpStdio() int {
 	return 0
 }
 
-func mcpAppVersion() string { return "0.10.0" }
+func mcpAppVersion() string { return "0.11.0" }

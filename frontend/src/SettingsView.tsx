@@ -12,14 +12,15 @@ import { CoreCard } from './Subscriptions';
 import { FpCheckSettingsCard } from './FpCheck';
 import { SyncContentSetting } from './SyncContent';
 import { GatewaySettingsCard } from './Gateway';
+import { NewTplCard } from './MoltParity';
 import { applyTheme, normTheme, ThemeID } from './theme';
 
-type STab = 'general' | 'kernel' | 'network' | 'data' | 'sync' | 'check';
+type STab = 'general' | 'create' | 'kernel' | 'network' | 'data' | 'sync' | 'check';
 type KSub = 'custom' | 'open' | 'nex' | 'firefox';
 // Which tab (and kernel sub tab) holds a card that other views jump to via gb:goto-settings.
 const TARGETS: Record<string, [STab, KSub?]> = {
   'theme-card': ['general'], 'settings-core': ['network'], 'gateway-card': ['network'], 'fpcheck-card': ['check'],
-  'ff-card': ['kernel', 'firefox'], 'nex-card': ['kernel', 'nex'],
+  'ff-card': ['kernel', 'firefox'], 'nex-card': ['kernel', 'nex'], 'newtpl-card': ['create'],
 };
 const LS_TAB = 'gb.settings.tab', LS_KSUB = 'gb.settings.ksub';
 
@@ -81,6 +82,7 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
 
   const TABS: { id: STab; label: string; hint: string; icon: React.ReactNode }[] = [
     { id: 'general', label: '常规', hint: '外观 · 更新 · 默认浏览器', icon: <Icon.sparkles s={16} /> },
+    { id: 'create', label: '新建与硬件池', hint: '新建模板 · 硬件池 · 字体', icon: <Icon.layers s={16} /> },
     { id: 'kernel', label: '浏览器内核', hint: '定制 · 开源 · Nex · Firefox', icon: <Icon.cpu s={16} /> },
     { id: 'network', label: '代理与网络', hint: '代理商 · mihomo · 检测', icon: <Icon.globe s={16} /> },
     { id: 'data', label: '数据与 API', hint: '数据目录 · 本地自动化', icon: <Icon.terminal s={16} /> },
@@ -223,6 +225,9 @@ export const SettingsView: React.FC<{ settings: Settings; onSaved: (s: Settings)
         <button className="btn" onClick={test} disabled={testing}><Icon.refresh s={14} /> {testing ? '测试中…' : '测试连接'}</button>
       </div>
 
+        </>}
+        {tab === 'create' && <>
+      <NewTplCard s={s} set={set} index={0} />
         </>}
         {tab === 'check' && <>
       <FpCheckSettingsCard s={s} set={set} index={0} />

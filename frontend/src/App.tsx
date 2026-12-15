@@ -25,6 +25,7 @@ import { AuditView } from './AuditView';
 import { WindowTools } from './WindowTools';
 import { KernelMissingModal } from './KernelInstall';
 import { EnvCheckModal } from './EnvCheckModal';
+import { HomeView, CommandPalette, ImportModal, AccountChips, useVaultSummary, LiveWall } from './MoltParity';
 import { TerminalView } from './TerminalView';
 import { useNexState, nexLabel } from './NexKernel';
 import { FoxIcon, useFirefoxInfo, ffVersionLabel } from './FirefoxKernel';
@@ -33,11 +34,12 @@ import { TopbarExtras, usePendingRestart, RestartTag, useRestart, SiteLaunch } f
 import { DefaultStar, LinkPicker, useDefaultBrowser, DBStatus } from './DefaultBrowser';
 import { fxTheme, applyTheme } from './theme';
 
-type Tab = 'profiles' | 'proxies' | 'rpa' | 'extensions' | 'terminal' | 'cloud' | 'audit' | 'settings';
+type Tab = 'home' | 'profiles' | 'proxies' | 'rpa' | 'extensions' | 'terminal' | 'cloud' | 'audit' | 'settings';
 
 function Shell() {
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>('profiles');
+  const [tab, setTab] = useState<Tab>(() => { try { return (localStorage.getItem('gb.tab') as Tab) || 'home'; } catch { return 'home'; } });
+  useEffect(() => { try { localStorage.setItem('gb.tab', tab); } catch { /* private mode */ } }, [tab]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [proxies, setProxies] = useState<Proxy[]>([]);
   const [running, setRunning] = useState<Set<string>>(new Set());
@@ -79,10 +81,13 @@ function Shell() {
   useEffect(() => onEvent('defaultbrowser:opened', (e: any) => { if (e?.error) toast(`链接没有打开（${e.name || '环境'}）：${e.error}`, 'bad'); }), []);
 
   const proxyName = useMemo(() => Object.fromEntries(proxies.map(p => [p.id, p])), [proxies]);
+  // home / Ctrl+K → profile page actions (the drawer and modals live in ProfilesView)
+  const profileCmd = useCallback((cmd: string, id = '') => { setTab('profiles'); setTimeout(() => window.dispatchEvent(new CustomEvent('gb:profile-cmd', { detail: { cmd, id } })), 30); }, []);
   // the live rail replaces the bottom-right transfer dock on the profile page (wide windows only, see graphite.css)
   useEffect(() => { document.body.classList.toggle('rail-on', tab === 'profiles'); }, [tab]);
 
   const titles: Record<Tab, [string, string]> = {
+    home: ['首页', '环境、代理、账号与最近活动概览'],
     profiles: ['浏览器环境', '每个环境拥有独立指纹、代理与数据目录'],
     proxies: ['代理管理', '导入、检测并为环境分配代理'],
     rpa: ['自动化', '可视化流程，批量在多个环境中运行'],
@@ -94,6 +99,7 @@ function Shell() {
   };
 
   const nav: [Tab, keyof typeof Icon, string, number | null][] = [
+    ['home', 'home', '首页', null],
     ['profiles', 'layers', '环境', profiles.length],
     ['proxies', 'globe', '代理', proxies.length],
     ['rpa', 'bolt', '自动化', null],
@@ -123,7 +129,7 @@ function Shell() {
   // Ctrl/Cmd+1..4 switches sections
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && /^[1-8]$/.test(e.key)) { e.preventDefault(); setTab(nav[+e.key - 1][0]); }
+      if ((e.ctrlKey || e.metaKey) && /^[1-9]$/.test(e.key) && nav[+e.key - 1]) { e.preventDefault(); setTab(nav[+e.key - 1][0]); }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b' && !(e.target as HTMLElement)?.isContentEditable) { e.preventDefault(); toggleSide(); }
     };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
@@ -172,6 +178,8 @@ function Shell() {
         </div>
         <div className="content">
           <div key={tab} className="page">
+            {tab === 'home' && <HomeView profiles={profiles} proxies={proxies} running={running} settings={settings} go={t => setTab(t as Tab)}
+              onCreate={() => profileCmd('new')} onBulk={() => profileCmd('bulk')} onImport={() => profileCmd('import')} onOpen={p => profileCmd('edit', p.id)} />}
             {tab === 'profiles' && <ProfilesView {...{ profiles, proxyName, running, setRunning, reload, dbStatus, setDbStatus }} />}
             {tab === 'proxies' && <ProxyView proxies={proxies} profiles={profiles} reload={reload} />}
             {tab === 'rpa' && <RpaView profiles={profiles} reload={reload} />}
@@ -185,6 +193,14 @@ function Shell() {
         {tab === 'profiles' && <LiveRail profiles={profiles} proxies={proxies} settings={settings} />}
       </main>
       <LinkPicker profiles={profiles} running={running} />
+      <CommandPalette profiles={profiles} running={running} onOpen={p => profileCmd('edit', p.id)} onStart={p => profileCmd('start', p.id)} actions={[
+        { id: 'new', label: '新建环境', hint: '从硬件池抽一台新设备', icon: <Icon.plus s={15} />, run: () => profileCmd('new'), kw: 'create add xinjian' },
+        { id: 'bulk', label: '批量创建环境', icon: <Icon.layers s={15} />, run: () => profileCmd('bulk'), kw: 'batch piliang' },
+        { id: 'import', label: '表格导入环境', hint: 'Excel · CSV · AdsPower · 比特浏览器', icon: <Icon.upload s={15} />, run: () => profileCmd('import'), kw: 'import excel adspower bitbrowser daoru' },
+        ...nav.map(([t, ic, label]) => { const I = Icon[ic]; return { id: 'go-' + t, label: `打开 ${label}`, icon: <I s={15} />, run: () => setTab(t), kw: t }; }),
+        { id: 'tpl', label: '新建环境模板 · 硬件池', hint: '设置', icon: <Icon.cpu s={15} />, run: () => window.dispatchEvent(new CustomEvent('gb:goto-settings', { detail: 'newtpl-card' })), kw: 'template hardware pool moban' },
+        { id: 'nexk', label: 'NexBrowser 内核下载', hint: '设置', icon: <Icon.bolt s={15} />, run: () => window.dispatchEvent(new CustomEvent('gb:goto-settings', { detail: 'nex-card' })), kw: 'kernel nexcore' },
+      ]} />
     </div>
   );
 }
@@ -197,7 +213,10 @@ const ProfilesView: React.FC<{
   const toast = useToast();
   const ask = useConfirm();
   const searchRef = useRef<HTMLInputElement>(null);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); searchRef.current?.focus(); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  const [importOpen, setImportOpen] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(false);
+  const vault = useVaultSummary();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Profile | null>(null);
@@ -205,6 +224,18 @@ const ProfilesView: React.FC<{
   const [bulk, setBulk] = useState(false);
   const [nativeTools, setNativeTools] = useState(false);
   const [busy, setBusy] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const f = (e: any) => {
+      const { cmd, id } = e.detail || {};
+      const p = profiles.find(x => x.id === id);
+      if (cmd === 'new') { setEditing(null); setDrawer(true); }
+      else if (cmd === 'bulk') setBulk(true);
+      else if (cmd === 'import') setImportOpen(true);
+      else if (cmd === 'edit' && p) { setEditing(p); setDrawer(true); }
+      else if (cmd === 'start' && p) { if (running.has(p.id)) api.FocusProfile(p.id).catch(() => {}); else start(p); }
+    };
+    window.addEventListener('gb:profile-cmd', f); return () => window.removeEventListener('gb:profile-cmd', f);
+  });
 
   const [fGroup, setFGroup] = useState('\u0000');
   const [fTag, setFTag] = useState('');
@@ -238,11 +269,11 @@ const ProfilesView: React.FC<{
   const list = useMemo(() => {
     const ql = q.toLowerCase();
     const out = profiles.filter(p =>
-      (!q || p.name.toLowerCase().includes(ql) || (p.group || '').toLowerCase().includes(ql) || (p.tags || []).some(t => t.toLowerCase().includes(ql)) || (proxyName[p.proxyId]?.ip || '').includes(q))
+      (!q || p.name.toLowerCase().includes(ql) || (p.group || '').toLowerCase().includes(ql) || (p.tags || []).some(t => t.toLowerCase().includes(ql)) || (proxyName[p.proxyId]?.ip || '').includes(q) || (vault[p.id] || []).some(v => (v.username || '').toLowerCase().includes(ql)) || ((p as any).externalId || '').toLowerCase() === ql)
       && (fGroup === '\u0000' || (p.group || '') === fGroup) && (!fTag || (p.tags || []).includes(fTag)));
     out.sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name, 'zh') : sort === 'created' ? (a, b) => (b.createdAt || 0) - (a.createdAt || 0) : (a, b) => (b.lastRun || 0) - (a.lastRun || 0));
     return out;
-  }, [profiles, q, fGroup, fTag, sort, proxyName]);
+  }, [profiles, q, fGroup, fTag, sort, proxyName, vault]);
 
   const toggleSel = (id: string) => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const allSel = list.length > 0 && list.every(p => sel.has(p.id));
@@ -288,6 +319,7 @@ const ProfilesView: React.FC<{
           <button className="btn primary" onClick={() => { setEditing(null); setDrawer(true); }}><Icon.plus s={15} /> 新建环境</button>
         </BorderBeam>
         <button className="btn" onClick={() => setBulk(true)}><Icon.layers s={15} /> 批量创建</button>
+        <button className="btn" onClick={() => setImportOpen(true)}><Icon.upload s={15} /> 表格导入</button>
         <button className="btn" onClick={() => setNativeTools(true)}><Icon.shield s={15} /> 指纹库 / JSON</button>
         {trashN > 0 && <button className="btn" onClick={() => setTrashOpen(true)}><Icon.trash s={15} /> 最近删除 <span className="trash-n inline num">{trashN}</span></button>}
       </div>
@@ -295,6 +327,7 @@ const ProfilesView: React.FC<{
       {drawer && <ProfileDrawer profile={editing} proxies={Object.values(proxyName)} onClose={() => setDrawer(false)} onSaved={reload} />}
       {bulk && <BulkModal proxies={Object.values(proxyName)} onClose={() => setBulk(false)} onDone={reload} />}
       {nativeTools && <NativeTools profiles={profiles} onClose={() => setNativeTools(false)} onChanged={reload} />}
+      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onDone={reload} />}
     </div>
   );
 
@@ -312,7 +345,7 @@ const ProfilesView: React.FC<{
       </div>
 
       <div className="toolbar">
-        <div className="search"><Icon.search /><input ref={searchRef} type="text" placeholder="搜索名称、分组、标签或 IP" value={q} onChange={e => setQ(e.target.value)} /><kbd>Ctrl K</kbd></div>
+        <div className="search"><Icon.search /><input ref={searchRef} type="text" placeholder="搜索名称、分组、标签、账号或 IP" value={q} onChange={e => setQ(e.target.value)} /><kbd>Ctrl F</kbd></div>
         <Pick label="分组" value={fGroup} onChange={setFGroup} icon={<Icon.folder />}
           options={[['\u0000', '全部分组', profiles.length] as [string, string, number], ...groups.map(g => [g, g || '未分组', profiles.filter(p => (p.group || '') === g).length] as [string, string, number])]} />
         {tags.length > 0 && <Pick label="标签" value={fTag} onChange={setFTag} icon={<Icon.grid />}
@@ -324,7 +357,8 @@ const ProfilesView: React.FC<{
         <div className="spacer" />
         {trashBtn}
         <button className="btn" onClick={() => setBulk(true)}><Icon.layers s={15} /> 批量创建</button>
-        <button className="btn" onClick={() => setNativeTools(true)}><Icon.shield s={15} /> 指纹库 / JSON</button>
+        <button className="btn" onClick={() => setImportOpen(true)} title="Excel / CSV / JSON，支持 AdsPower、比特浏览器导出"><Icon.upload s={15} /> 导入</button>
+        <button className="btn icon" onClick={() => setNativeTools(true)} title="指纹库 / JSON" aria-label="指纹库 / JSON"><Icon.shield s={15} /></button>
         <BorderBeam size="sm" colorVariant="ocean" theme={fxTheme()} borderRadius={19}>
           <button className="btn primary" onClick={() => { setEditing(null); setDrawer(true); }}><Icon.plus s={15} /> 新建环境</button>
         </BorderBeam>
@@ -339,6 +373,7 @@ const ProfilesView: React.FC<{
           <button className="ib" title="切到前台" onClick={() => focus(p.id)}><Icon.laptop /></button>
           <button className="ib stop" title="停止" onClick={() => stop(p)}><Icon.stop /></button>
         </div>; })}</div>
+        <button className="btn sm lw-btn" onClick={() => setLiveOpen(true)} title="在一个窗口里实时查看所有运行中的环境"><Icon.monitor s={14} /> 预览墙</button>
         <WindowTools running={runningList.filter(p => (p as any).kernel !== 'firefox')} selected={[...sel].filter(id => running.has(id))} bulk={sel.size > 0} />
       </div>}
 
@@ -349,6 +384,7 @@ const ProfilesView: React.FC<{
             <span className="spacer" />
             {isBusy ? <ThinkingOrb state={isRun ? 'breathing' : 'connecting'} size={20} theme={fxTheme()} /> : isRun ? <div className="pc-up"><Uptime since={runs[p.id]} className="up" /><span className="pc-live"><i />运行中</span></div>
               : <button className="pc-go" title="启动" onClick={() => start(p)}><Icon.play s={13} /></button>}</div>
+          {vault[p.id]?.length ? <div className="pc-acct"><AccountChips accounts={vault[p.id]} max={3} /></div> : null}
           <div className="pc-px">{px ? <><CC cc={px.country} /><b>{px.city || px.name}</b><span className="num sub">{px.ip || px.host}</span><span className="spacer" />{px.status === 'fail' ? <span className="badge fail">失效</span> : px.status === 'ok' && px.latency ? <LatDot ms={px.latency} /> : null}</> : <span className="sub">直连</span>}</div>
           {isRun && <div className="pc-run">{needRestart && <button className="btn sm restart-btn" disabled={isBusy} onClick={() => restart(p)}><Icon.refresh s={12} /> 重启生效</button>}<button className="btn sm" onClick={() => focus(p.id)}><Icon.laptop s={12} /> 切到前台</button><SiteLaunch profile={p} running={isRun} onLaunched={() => {}} /><span className="spacer" /><button className="btn sm stop" disabled={isBusy} onClick={() => stop(p)}><Icon.stop s={11} /> 停止</button></div>}
           <div className="pc-f"><Chk on={sel.has(p.id)} onClick={() => toggleSel(p.id)} /><span className="tag">{p.group || '未分组'}</span>{(p.tags || []).slice(0, 2).map(t => <span key={t} className="tag">{t}</span>)}<span className="spacer" />
@@ -384,6 +420,7 @@ const ProfilesView: React.FC<{
                       <div className="nm"><span className="nm-line"><span className="nm-t">{p.name}</span><DefaultStar profile={p} on={dbStatus.profileId === p.id} onChanged={setDbStatus} /></span>{needRestart && <RestartTag />}</div>
                       {(p as any).shareId ? <div className="sub sh-rowtag"><span className="badge cloud" title={`由 ${(p as any).sharedFrom} 共享，配置只读`}><ShIc.share s={11} /> 共享 · {(p as any).sharedFrom}</span><span className={`sh-left ${shareLeft((p as any).shareExpires)[1]}`}>{shareLeft((p as any).shareExpires)[0]}</span></div> :
                       <div className="sub">{p.group || '未分组'}{(p.tags || []).length ? <span style={{ marginLeft: 6 }}>{(p.tags || []).map(t => <span key={t} className="tag">{t}</span>)}</span> : null}</div>}
+                      <AccountChips accounts={vault[p.id]} />
                     </div>
                   </div>
                 </td>
@@ -435,6 +472,8 @@ const ProfilesView: React.FC<{
         runningNow={!!editing && running.has(editing.id)} pendingRestart={!!editing && pending.has(editing.id)} restarting={!!editing && restarting.has(editing.id)} onRestart={editing ? () => restart(editing) : undefined} />}
       {bulk && <BulkModal proxies={Object.values(proxyName)} onClose={() => setBulk(false)} onDone={reload} />}
       {nativeTools && <NativeTools profiles={profiles} onClose={() => setNativeTools(false)} onChanged={reload} />}
+      {importOpen && <ImportModal onClose={() => setImportOpen(false)} onDone={reload} />}
+      {liveOpen && <LiveWall profiles={runningList.filter(p => (p as any).kernel !== 'firefox')} onClose={() => setLiveOpen(false)} />}
       {delT && delT.length > 0 && <DeleteModal targets={delT} onClose={() => setDelT(null)} onDone={() => { setSel(new Set()); reload(); refreshTrash(); }} />}
       {trashModal}
       {modal === 'group' && <GroupModal ids={[...sel]} groups={groups} onClose={() => setModal('')} onDone={reload} />}
@@ -546,7 +585,7 @@ const BulkModal: React.FC<{ proxies: Proxy[]; onClose: () => void; onDone: () =>
   const [kernel, setKernel] = useState<'' | 'firefox' | 'nexcore'>('');
   const [ffInfo] = useFirefoxInfo();
   const ffOK = dt === 'desktop' || dt === 'laptop';
-  const nexOK = ffOK && (os === 'windows' || os === 'macos');
+  const nexOK = ffOK && (os === 'windows' || os === 'macos' || os === 'tpl');
   const { st: nexSt } = useNexState();
   const kOK = kernel === 'firefox' ? ffOK : kernel === 'nexcore' ? nexOK : true;
   const [out, close] = useExit(onClose);
@@ -576,7 +615,7 @@ const BulkModal: React.FC<{ proxies: Proxy[]; onClose: () => void; onDone: () =>
           </div>
           <div className="grid2">
             <Field label="设备类型"><select value={dt} onChange={e => pickType(e.target.value)}>{DEVICE_TYPES.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
-            <Field label="操作系统"><select value={os} onChange={e => setOs(e.target.value)}>{dtInfo.oses.map(o => <option key={o} value={o}>{osNameOf(o)}</option>)}</select></Field>
+            <Field label="操作系统"><select value={os} onChange={e => setOs(e.target.value)}>{(dt === 'desktop' || dt === 'laptop') && <option value="tpl">按新建模板（硬件池随机）</option>}{dtInfo.oses.map(o => <option key={o} value={o}>{osNameOf(o)}</option>)}</select></Field>
           </div>
           <Field label="内核">
             <div className="bk-kernel">

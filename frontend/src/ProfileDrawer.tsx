@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { VaultPane, PreflightCard } from './MoltParity';
 import { Combo, SearchSelect, FontPicker, CountrySelect, LanguagePicker, TimezoneSelect, countryOfTz } from './locales';
 import { api, Profile, Proxy, Fingerprint } from './api';
 import { ProxyPicker } from './Subscriptions';
@@ -49,7 +50,7 @@ export const ProfileDrawer: React.FC<{
       setPxInfo(r.status === 'ok' ? `✓ ${r.type.toUpperCase()} · ${r.country} ${r.region || ''} ${r.city || ''} · ${r.ipType === 'hosting' ? '机房' : r.ipType === 'mobile' ? '移动' : '住宅'} IP · ${r.latency} ms${same ? '（已在代理列表中）' : '，已加入代理列表'}` : `✗ 不可用：${r.error || '连接失败'}（已加入代理列表，可稍后重试）`);
     } catch (e: any) { setPxInfo(String(e?.message || e)); } finally { setPxBusy(false); }
   };
-  const [tab, setTab] = useState<'basic' | 'fp' | 'adv' | 'guard' | 'launch'>('basic');
+  const [tab, setTab] = useState<'basic' | 'fp' | 'adv' | 'guard' | 'launch' | 'acct'>('basic');
   // ---- extensions / cookies ----
   const [exts, setExts] = useState<Ext[] | null>(null);
   const [cookieOpen, setCookieOpen] = useState(false);
@@ -226,9 +227,11 @@ export const ProfileDrawer: React.FC<{
             </div>
             <i className="scan" />
           </div>
-          <Segmented value={tab} onChange={setTab} items={[['basic', '基本信息', <Icon.layers />], ['fp', '指纹配置', <Icon.fingerprint />], ['adv', '地区与字体', <Icon.globe />], ['guard', '防护', <Icon.shield />], ['launch', '启动', <Icon.bolt />]]} />
+          <Segmented value={tab} onChange={setTab} items={[['basic', '基本信息', <Icon.layers />], ['fp', '指纹配置', <Icon.fingerprint />], ['adv', '地区与字体', <Icon.globe />], ['guard', '防护', <Icon.shield />], ['launch', '启动', <Icon.bolt />], ['acct', '账号', <Icon.key />]]} />
 
+          {tab === 'acct' && <div className="tabpane"><VaultPane profileId={profile?.id} running={!!runningNow} /></div>}
           {tab === 'basic' && <div className="tabpane">
+            {profile && <PreflightCard profileId={profile.id} rev={profile} />}
             <Field label="环境名称"><input type="text" value={p.name} onChange={e => setP({ ...p, name: e.target.value })} placeholder="例如 FB-Ads-01" autoFocus /></Field>
             <div className="grid2">
               <Field label="分组"><input type="text" value={p.group} onChange={e => setP({ ...p, group: e.target.value })} placeholder="广告投放 / 电商…" /></Field>
@@ -241,7 +244,7 @@ export const ProfileDrawer: React.FC<{
             <Field label="代理">
               <ProxyPicker value={p.proxyId || ''} onChange={v => setP({ ...p, proxyId: v })} proxies={[...extraProxies.filter(x => !proxies.some(y => y.id === x.id)), ...proxies]} />
               <div className="combo-row" style={{ marginTop: 6 }}>
-                <input type="text" value={pxText} onChange={e => setPxText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') quickProxy(); }} placeholder="或直接粘贴一个代理，自动识别格式并检测，如 user:pass@1.2.3.4:8080" />
+                <input type="text" value={pxText} onChange={e => setPxText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') quickProxy(); }} placeholder="或直接粘贴一个代理（含代理商的 curl 命令），自动识别并检测，如 user:pass@1.2.3.4:8080" />
                 <button type="button" className="btn sm combo-btn" disabled={pxBusy || !pxText.trim()} onClick={quickProxy}>{pxBusy ? '检测中…' : '识别并使用'}</button>
                 <button type="button" className={'btn sm combo-btn' + (gwOpen ? ' on' : '')} onClick={() => setGwOpen(x => !x)} title="填 711Proxy / Cliproxy / ZooProxy 的账户名和密码，其余下拉选择"><Icon.lock s={13} /> 代理商账号</button>
               </div>

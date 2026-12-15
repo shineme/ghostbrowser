@@ -301,7 +301,45 @@ const shareMock = {
   ] as any[],
 };
 
+// ---- Moltskin parity: vault / import / preflight / hardware pool / syncer text (mock) ----
+const vaultMock = { list: [] as any[], secrets: {} as Record<string, { pw: string; totp: string }> };
+const totpMock = () => ({ code: String(Math.floor(Math.random() * 1e6)).padStart(6, '0'), remaining: 30 - Math.floor(Date.now() / 1000) % 30, period: 30 });
+const moltMock = {
+  VaultList: async (pid: string): Promise<any[]> => vaultMock.list.filter(v => !pid || v.profileId === pid),
+  VaultPut: async (v: any): Promise<any> => {
+    await wait(200);
+    if (!v.username && !v.password && !v.totp && !v.id) throw '请至少填写账号、密码或 2FA 密钥中的一项';
+    if (v.totp && !/^(otpauth:\/\/|[A-Za-z2-7 =]{8,})/.test(v.totp)) throw '2FA 密钥不是有效的 Base32（或 otpauth:// 链接）';
+    const id = v.id || rid(); const old = vaultMock.secrets[id] || { pw: '', totp: '' };
+    vaultMock.secrets[id] = { pw: v.clearPassword ? '' : v.password || old.pw, totp: v.clearTotp ? '' : v.totp || old.totp };
+    const view = { id, profileId: v.profileId, platform: v.platform || 'web', username: v.username, url: v.url, note: v.note, hasPassword: !!vaultMock.secrets[id].pw, hasTotp: !!vaultMock.secrets[id].totp, updatedAt: Date.now() / 1000 };
+    vaultMock.list = [view, ...vaultMock.list.filter(x => x.id !== id)]; return view;
+  },
+  VaultDelete: async (id: string) => { vaultMock.list = vaultMock.list.filter(x => x.id !== id); },
+  VaultReveal: async (id: string): Promise<string> => vaultMock.secrets[id]?.pw || '',
+  VaultTOTP: async (_id: string): Promise<any> => totpMock(),
+  VaultTOTPPreview: async (s: string): Promise<any> => { if (!/^(otpauth:\/\/|[A-Za-z2-7 =]{8,})/.test(s)) throw '2FA 密钥不是有效的 Base32（或 otpauth:// 链接）'; return totpMock(); },
+  VaultSummary: async (): Promise<Record<string, any[]>> => { const o: Record<string, any[]> = {}; vaultMock.list.forEach(v => { (o[v.profileId] ||= []).push(v); }); return o; },
+  VaultBackend: async (): Promise<string> => 'DPAPI',
+  VaultFill: async (pid: string, _id: string, _w: string): Promise<any> => { await wait(1200); if (!mock.running.some(r => r.profileId === pid)) throw '环境未运行（或是 Firefox 内核，不支持自动填充）'; return { filled: ['username', 'password'], host: 'x.com' }; },
+  ImportTablePreview: async (name: string, _b64: string): Promise<any> => { await wait(300); return { source: /ads/i.test(name) ? 'AdsPower' : '通用表格', rows: 24, columns: [['窗口名称', 'name', '名称'], ['acc_id', 'external_id', '外部ID'], ['代理类型', 'proxy_type', '代理类型'], ['代理主机', 'proxy_host', '代理主机'], ['代理端口', 'proxy_port', '代理端口'], ['平台', 'platform', '平台'], ['用户名', 'username', '账号'], ['密码', 'password', '密码'], ['2FA', 'totp', '2FA'], ['浏览器指纹ID', '', '']].map(([header, field, label]) => ({ header, field, label })), sample: [['TK-美区-01', 'j1a2b3', 'http', '48.45.79.140', '10001', 'TikTok', '@glow_us', '••••', 'JBSW…', '9921'], ['TK-美区-02', 'j1a2b4', 'socks5', '103.5.140.22', '1080', 'TikTok', '@aura_us', '••••', '', '9922']] }; },
+  ImportTable: async (_n: string, _b: string, _o: any): Promise<any> => { await wait(1500); for (let i = 0; i < 3; i++) mock.profiles.unshift({ ...mock.profiles[0], id: rid(), name: `TK-美区-0${i + 1}`, externalId: 'j1a2b' + i, createdAt: Date.now() / 1000 }); return { created: 21, updated: 2, skipped: 0, accounts: 22, proxies: 6, failed: [{ row: 17, name: 'TK-美区-17', error: '代理无法识别：找不到 主机:端口' }] }; },
+  PreflightProfile: async (id: string): Promise<any> => { await wait(250); const p = mock.profiles.find(x => x.id === id) as any; const px = p?.proxyId; return { profileId: id, items: [
+    { key: 'ua', label: 'UA / 平台一致性', status: 'pass', actual: p?.fingerprint?.userAgent || '', detail: 'UA、平台、WebGL 渲染器相互一致' },
+    { key: 'screen', label: '屏幕', status: 'pass', actual: `${p?.fingerprint?.screenWidth}×${p?.fingerprint?.screenHeight} @${p?.fingerprint?.pixelRatio}`, detail: '尺寸与设备类型相符' },
+    { key: 'webgl', label: 'WebGL 显卡', status: 'pass', actual: (p?.fingerprint?.webglRenderer || '').replace(/^ANGLE \([^,]+, /, '').replace(/ \(0x.*$/, ''), detail: p?.fingerprint?.webglVendor || '' },
+    { key: 'hwunique', label: '硬件组合唯一性', status: 'pass', actual: '唯一', detail: '显卡、系统版本、核数、内存、屏幕的组合没有其他环境在用' },
+    px ? { key: 'proxy', label: '代理', status: 'pass', actual: '美国纽约 · 静态住宅', detail: '48.45.79.140 US New York · 38ms' } : { key: 'proxy', label: '代理', status: 'warn', actual: '未绑定', detail: '未绑定代理，出口 IP 与本机一致' },
+    { key: 'webrtc', label: 'WebRTC', status: 'pass', actual: '跟随代理', detail: '' },
+    { key: 'fonts', label: '字体数量', status: 'pass', actual: `${(p?.fingerprint?.fonts || []).length || 131} 个`, detail: '数量合理' },
+  ] }; },
+  HWPoolStats: async (): Promise<any> => ({ windows: 1730, macos: 1680, usedWindows: mock.profiles.length - 1, usedMacos: 1, collisions: 0 }),
+  LiveSnapshots: async (ids: string[]): Promise<any[]> => { await wait(300); const sites = [['https://www.tiktok.com/foryou', 'TikTok - For You', '#111'], ['https://sellercentral.amazon.com/home', 'Seller Central', '#232f3e'], ['https://x.com/home', 'Home / X', '#0f1419'], ['https://www.instagram.com/', 'Instagram', '#3b1d3a']]; return ids.map((id, i) => { const [url, title, c] = sites[i % sites.length]; const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="${c}"/><rect x="0" y="0" width="640" height="34" fill="#00000055"/><circle cx="20" cy="17" r="5" fill="#ff5f57"/><circle cx="38" cy="17" r="5" fill="#febc2e"/><circle cx="56" cy="17" r="5" fill="#28c840"/><rect x="40" y="70" width="${200 + (Date.now() / 300 + i * 40) % 300}" height="18" rx="9" fill="#ffffff22"/><rect x="40" y="110" width="420" height="200" rx="14" fill="#ffffff14"/><text x="40" y="350" fill="#ffffff88" font-size="22" font-family="sans-serif">${title}</text></svg>`; return { id, url, title, at: Date.now(), data: 'data:image/svg+xml;base64,' + btoa(svg) }; }); },
+  SyncTypeText: async (ids: string[], text: string, _sel: string, distinct: boolean): Promise<any> => { await wait(1600); if (!text.trim()) throw '请先填写要输入的内容'; return { total: ids.length, done: ids.length, failed: [], distinct }; },
+};
+
 const M = {
+ ...moltMock,
  NativePresets: async (): Promise<NativePreset[]> => [{id:'demo', name:'Windows / Intel', configId:'3285798'}],
  UseUndetectableKit: async () => { mock.settings.kernelMode='undetectable'; mock.settings.undetectableKit='undetectable-kit'; return {...mock.settings}; },
  CreateNativeProfile: async (_id: string, name: string) => { const p={...mock.profiles[0], id:rid(), name:name||'Native Profile',native:{templateKey:'windows-intel-a',sourceConfigId:'3285798',data:{},configMeta:{}}}; mock.profiles.push(p); return p; },
@@ -807,7 +845,7 @@ const M = {
   PendingRestart: async (): Promise<string[]> => mock.running.map(r => r.profileId).filter(id => { const p = mock.profiles.find(x => x.id === id); return p && shellMock.launched[id] !== undefined && shellMock.launched[id] !== shellMock.key(p); }),
   RestartProfile: async (id: string): Promise<any> => { await wait(1400); const p = mock.profiles.find(x => x.id === id); if (p) shellMock.launched[id] = shellMock.key(p); return mock.running.find(r => r.profileId === id); },
   StartProfileAt: async (id: string, url: string): Promise<any> => { await wait(700); if (!/^https?:\/\//i.test(url)) throw '网址无效：只支持 http/https'; let r = mock.running.find(x => x.profileId === id); if (!r) { r = { profileId: id, pid: 1234, debugPort: 9222, wsUrl: '', startedAt: Date.now() / 1000 }; mock.running.push(r); const p = mock.profiles.find(x => x.id === id); if (p) shellMock.launched[id] = shellMock.key(p); } return r; },
-  AppVersion: async (): Promise<string> => '0.10.0',
+  AppVersion: async (): Promise<string> => '0.11.0',
   // ---- proxy subscriptions ---- (#subbad = preview fails)
   ListSubscriptions: async (): Promise<Subscription[]> => subMock.subs.map(x => ({ ...x })),
   PreviewSubscription: async (url: string, _ua: string): Promise<SubPreview> => {

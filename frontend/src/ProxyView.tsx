@@ -260,10 +260,10 @@ const ImportModal: React.FC<{ initial: string; onClose: () => void; onDone: (ids
               <Toggle on={skipDup} onChange={setSkipDup} label="跳过重复" />
             </div>
           </div>
-          <Field label="代理列表" hint="一行一个，支持 host:port · host:port:user:pass · user:pass:host:port · user:pass@host:port · socks5://… · 空格/逗号/Tab 分隔 · 行尾附换 IP 链接 · JSON 数组">
+          <Field label="代理列表" hint="一行一个，支持 host:port · host:port:user:pass · user:pass:host:port · user:pass@host:port · socks5://… · 空格/逗号/Tab 分隔 · 行尾附换 IP 链接 · JSON 数组 · 代理商后台的 curl 命令（-x / -U）">
             <div className={'dropzone' + (drag ? ' on' : '')} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); readFiles(e.dataTransfer.files); }}>
               <textarea autoFocus style={{ minHeight: 150, fontFamily: 'var(--mono, monospace)', fontSize: 12 }} value={text} onChange={e => setText(e.target.value)}
-                placeholder={'45.12.30.8:8080:user:pass\nuser:pass@gate.provider.com:7000\nsocks5://u:p@1.2.3.4:1080\n1.2.3.4 8080 user pass  https://provider.com/changeip?key=…'} />
+                placeholder={'45.12.30.8:8080:user:pass\nuser:pass@gate.provider.com:7000\nsocks5://u:p@1.2.3.4:1080\n1.2.3.4 8080 user pass  https://provider.com/changeip?key=…\ncurl -U "user-region-us:pass" -x "isp.decodo.com:10001" https://ip.decodo.com/json'} />
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 6 }}>
               <button type="button" className="btn sm" onClick={() => file.current?.click()}><Icon.folder s={13} /> 选择 .txt / .csv 文件</button>
