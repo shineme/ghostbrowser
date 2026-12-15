@@ -19,6 +19,7 @@ const ACTIONS: Record<string, string> = {
   'group.create': '新建分组', 'sync.push': '同步 · 上传', 'sync.pull': '同步 · 下载', 'sync.delete': '同步 · 删除云端', 'sync.delete-local': '同步 · 删除本机副本',
   'profile.restore': '从最近删除恢复', 'profile.purge': '彻底删除环境',
   'sync.restore': '同步 · 恢复版本', 'mcp.call': 'MCP 调用', 'mcp.start': '启动 MCP 服务', 'mcp.stop': '停止 MCP 服务', 'api.call': '接口调用',
+  'vault.save': '保存账号', 'vault.delete': '删除账号', 'vault.reveal': '查看账号密码', 'vault.fill': '自动填充账号', 'profile.import': '表格导入环境', 'syncer.type': '同步器 · 仿真输入',
   'defaultbrowser.open': '打开外部链接', 'defaultbrowser.set': '设为默认浏览器', 'defaultbrowser.clear': '取消默认浏览器', 'defaultbrowser.register': '注册为系统浏览器', 'defaultbrowser.unregister': '取消注册系统浏览器',
 };
 const actionLabel = (a: string) => ACTIONS[a] || (a.startsWith('sync.') ? `同步 · ${a.slice(5)}` : a);
@@ -26,8 +27,10 @@ const TOOLS: Record<string, string> = {
   list_environments: '列出环境', create_environment: '新建环境', start_environment: '启动环境', stop_environment: '停止环境',
   list_proxies: '列出代理', assign_proxy: '分配代理', list_groups: '列出分组', create_group: '新建分组',
   set_environment_group: '移动到分组', list_tags: '列出标签', list_kernels: '列出内核',
+  navigate_page: '打开网址', snapshot_page: '读取页面', click_element: '点击元素', fill_element: '填写输入框',
+  press_key: '按键', scroll_page: '滚动页面', wait_for_page: '等待页面', screenshot_page: '页面截图',
 };
-const CAT_IC: Record<string, keyof typeof Icon> = { profile: 'layers', proxy: 'globe', group: 'folder', sync: 'cloud', mcp: 'sparkles', api: 'terminal', defaultbrowser: 'link' };
+const CAT_IC: Record<string, keyof typeof Icon> = { profile: 'layers', proxy: 'globe', group: 'folder', sync: 'cloud', mcp: 'sparkles', api: 'terminal', defaultbrowser: 'link', vault: 'key', syncer: 'layers' };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const exact = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };

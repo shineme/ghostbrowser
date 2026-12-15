@@ -3,11 +3,13 @@ package main
 // Fingerprint is the full per-profile fingerprint config. It is written to the
 // native startInfo blob that the bundled custom Chromium reads at launch.
 type Fingerprint struct {
-	OS              string   `json:"os"`                    // windows | macos | linux | android | chromeos | tizen | webos
-	DeviceType      string   `json:"deviceType"`            // desktop | laptop | phone | tablet | foldable | chromebook | tv ("" = desktop)
-	DeviceModel     string   `json:"deviceModel,omitempty"` // UA-CH model, e.g. SM-S928B (phones / tablets)
-	DeviceName      string   `json:"deviceName,omitempty"`  // marketing name shown in the UI
-	OSVersion       string   `json:"osVersion"`
+	OS          string `json:"os"`                    // windows | macos | linux | android | chromeos | tizen | webos
+	DeviceType  string `json:"deviceType"`            // desktop | laptop | phone | tablet | foldable | chromebook | tv ("" = desktop)
+	DeviceModel string `json:"deviceModel,omitempty"` // UA-CH model, e.g. SM-S928B (phones / tablets)
+	DeviceName  string `json:"deviceName,omitempty"`  // marketing name shown in the UI
+	OSVersion   string `json:"osVersion"`
+	// PlatformVersion: Windows 11 UA-CH platformVersion (13.0.0 / 14.0.0 / 15.0.0 / 19.0.0); "" = 15.0.0.
+	PlatformVersion string   `json:"platformVersion,omitempty"`
 	BrowserVersion  string   `json:"browserVersion"`
 	UserAgent       string   `json:"userAgent"`
 	Platform        string   `json:"platform"`
@@ -124,24 +126,27 @@ type Proxy struct {
 }
 
 type Profile struct {
-	Native      *NativeProfile `json:"native,omitempty"`
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Group       string         `json:"group"`
-	Tags        []string       `json:"tags"`
-	Notes       string         `json:"notes"`
-	Storage     string         `json:"storage"` // local | cloud
-	ProxyID     string         `json:"proxyId"`
-	InlineProxy *Proxy         `json:"inlineProxy,omitempty"`
-	StartURLs   []string       `json:"startUrls"`
-	Cookies     string         `json:"cookies"` // JSON array to import on next start
-	Fingerprint Fingerprint    `json:"fingerprint"`
-	CreatedAt   int64          `json:"createdAt"`
-	LastRun     int64          `json:"lastRun"`
-	CloudVer    int64          `json:"cloudVersion"`
-	SyncedAt    int64          `json:"syncedAt"`
-	KeepLocal   int64          `json:"keepLocalVersion,omitempty"` // user kept local over this cloud version
-	ChunkKey    string         `json:"chunkKey,omitempty"`         // incremental sync: per-profile chunk key (base64)
+	Native *NativeProfile `json:"native,omitempty"`
+	ID     string         `json:"id"`
+	Name   string         `json:"name"`
+	Group  string         `json:"group"`
+	Tags   []string       `json:"tags"`
+	Notes  string         `json:"notes"`
+	// ExternalID: the source platform's ID from a table import (AdsPower acc_id,
+	// BitBrowser serial…); re-importing the same row updates this environment.
+	ExternalID  string      `json:"externalId,omitempty"`
+	Storage     string      `json:"storage"` // local | cloud
+	ProxyID     string      `json:"proxyId"`
+	InlineProxy *Proxy      `json:"inlineProxy,omitempty"`
+	StartURLs   []string    `json:"startUrls"`
+	Cookies     string      `json:"cookies"` // JSON array to import on next start
+	Fingerprint Fingerprint `json:"fingerprint"`
+	CreatedAt   int64       `json:"createdAt"`
+	LastRun     int64       `json:"lastRun"`
+	CloudVer    int64       `json:"cloudVersion"`
+	SyncedAt    int64       `json:"syncedAt"`
+	KeepLocal   int64       `json:"keepLocalVersion,omitempty"` // user kept local over this cloud version
+	ChunkKey    string      `json:"chunkKey,omitempty"`         // incremental sync: per-profile chunk key (base64)
 	// Kernel: "" = custom kernel (Undetectable) when the device allows it,
 	// "chromium" = open-source Chromium / Chrome. Phones, tablets, Macs, Linux,
 	// Chromebooks and TVs always run on the open-source kernel.
@@ -211,21 +216,25 @@ type Settings struct {
 	KernelMode      string `json:"kernelMode"`   // always undetectable
 	ChromiumPath    string `json:"chromiumPath"` // open-source kernel: Chromium / Chrome / your own build ("" = auto-detect)
 	// NexBrowser kernel (nexcore.go)
-	NexRuntime      string `json:"nexRuntime,omitempty"`      // nex-runtime dir ("" = auto: NexBrowser's, else our own)
-	NexChannel      string `json:"nexChannel,omitempty"`      // chrome | nexcore ("" = chrome)
-	NexMajor        string `json:"nexMajor,omitempty"`        // kernel major for launches ("" = newest installed)
-	NexDriverVer    bool   `json:"nexDriverVer,omitempty"`    // keep the driver version in ANGLE strings
-	NexSearchEngine string `json:"nexSearchEngine,omitempty"` // --fingerprint-search-engine ("" = not passed)
-	ProfilesDir     string `json:"profilesDir"`
-	APIPort         int    `json:"apiPort"`
-	APIEnabled      bool   `json:"apiEnabled"`
-	APIKey          string `json:"apiKey"`    // required by the local API (X-API-Key header or ?key=)
-	APIKeyOff       bool   `json:"apiKeyOff"` // allow calls without the key (Host / Origin checks stay on)
-	DefaultOS       string `json:"defaultOS"`
-	SyncServer      string `json:"syncServer"`
-	SyncToken       string `json:"syncToken"`
-	SyncPassword    string `json:"syncPassword"`
-	AutoSyncOff     bool   `json:"autoSyncOff"` // auto sync is on by default once sync is configured
+	NexRuntime   string `json:"nexRuntime,omitempty"`   // nex-runtime dir ("" = auto: NexBrowser's, else our own)
+	NexChannel   string `json:"nexChannel,omitempty"`   // chrome | nexcore ("" = chrome)
+	NexMajor     string `json:"nexMajor,omitempty"`     // kernel major for launches ("" = newest installed)
+	NexDriverVer bool   `json:"nexDriverVer,omitempty"` // keep the driver version in ANGLE strings
+	// 硬件池 (hwpool.go): off = the old device library instead of least-used draws.
+	HWPoolOff bool `json:"hwPoolOff,omitempty"`
+	// 新建环境模板 (newtpl.go): applied to quick create, bulk create and table import.
+	NewTpl          NewProfileTemplate `json:"newTpl"`
+	NexSearchEngine string             `json:"nexSearchEngine,omitempty"` // --fingerprint-search-engine ("" = not passed)
+	ProfilesDir     string             `json:"profilesDir"`
+	APIPort         int                `json:"apiPort"`
+	APIEnabled      bool               `json:"apiEnabled"`
+	APIKey          string             `json:"apiKey"`    // required by the local API (X-API-Key header or ?key=)
+	APIKeyOff       bool               `json:"apiKeyOff"` // allow calls without the key (Host / Origin checks stay on)
+	DefaultOS       string             `json:"defaultOS"`
+	SyncServer      string             `json:"syncServer"`
+	SyncToken       string             `json:"syncToken"`
+	SyncPassword    string             `json:"syncPassword"`
+	AutoSyncOff     bool               `json:"autoSyncOff"` // auto sync is on by default once sync is configured
 	// Start-up prompt when the cloud has newer copies: wait this many seconds,
 	// then apply SyncPromptAction ("pull" or "keep"). 0 = apply at once, no prompt.
 	SyncPromptSecs   int    `json:"syncPromptSecs"`

@@ -485,3 +485,33 @@ export function NexGPUs():Promise<Array<main.NexGPU>>;
 export function NexFingerprint(arg1:string,arg2:string):Promise<main.Fingerprint>;
 
 export function PreviewLaunchArgs(arg1:main.Profile):Promise<Array<string>>;
+
+export function VaultList(arg1:any):Promise<Array<any>>;
+
+export function VaultPut(arg1:any):Promise<any>;
+
+export function VaultDelete(arg1:any):Promise<void>;
+
+export function VaultReveal(arg1:any):Promise<string>;
+
+export function VaultTOTP(arg1:any):Promise<any>;
+
+export function VaultTOTPPreview(arg1:any):Promise<any>;
+
+export function VaultSummary():Promise<Record<string, Array<any>>>;
+
+export function VaultBackend():Promise<string>;
+
+export function VaultFill(arg1:any,arg2:any,arg3:any):Promise<any>;
+
+export function ImportTablePreview(arg1:any,arg2:any):Promise<any>;
+
+export function ImportTable(arg1:any,arg2:any,arg3:any):Promise<any>;
+
+export function PreflightProfile(arg1:any):Promise<any>;
+
+export function HWPoolStats():Promise<any>;
+
+export function SyncTypeText(arg1:any,arg2:any,arg3:any,arg4:any):Promise<any>;
+
+export function LiveSnapshots(arg1:any):Promise<Array<any>>;

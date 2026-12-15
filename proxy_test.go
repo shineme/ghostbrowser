@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -73,5 +74,28 @@ func TestCheckFixesGuessedType(t *testing.T) {
 	r := CheckProxy(p)
 	if r.Status != "ok" || r.Type != "http" || r.Country != "US" || r.ISP != "Comcast" || r.IPType != "residential" || r.Guessed {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestParseCurlProxy(t *testing.T) {
+	cases := []struct {
+		in, host, user, pass, typ string
+		port                      int
+	}{
+		{`curl -U "user-region-us-ip-48.45.79.140:YourPass" -x "isp.decodo.com:10001" "https://ip.decodo.com/json"`, "isp.decodo.com", "user-region-us-ip-48.45.79.140", "YourPass", "", 10001},
+		{`curl --proxy socks5h://u:p@1.2.3.4:1080 https://ipinfo.io`, "1.2.3.4", "u", "p", "socks5", 1080},
+		{`curl -x http://gate.example.com:7777 --proxy-user=a:b https://api.ipify.org`, "gate.example.com", "a", "b", "http", 7777},
+	}
+	for _, c := range cases {
+		p, err := ParseProxyLine(c.in, "http")
+		if err != nil {
+			t.Fatalf("%s: %v", c.in, err)
+		}
+		if p.Host != c.host || p.Port != c.port || p.User != c.user || p.Pass != c.pass || (c.typ != "" && p.Type != c.typ) {
+			t.Fatalf("%s: got %+v", c.in, p)
+		}
+	}
+	if j := joinCurlLines("curl -x h:1 \\\n  -U a:b url"); !strings.Contains(j, "-x h:1 -U a:b") {
+		t.Fatalf("join: %q", j)
 	}
 }

@@ -1047,6 +1047,7 @@ export namespace main {
 	    deviceModel?: string;
 	    deviceName?: string;
 	    osVersion: string;
+	    platformVersion?: string;
 	    browserVersion: string;
 	    userAgent: string;
 	    platform: string;
@@ -1633,6 +1634,7 @@ export namespace main {
 	    group: string;
 	    tags: string[];
 	    notes: string;
+	    externalId?: string;
 	    storage: string;
 	    proxyId: string;
 	    inlineProxy?: Proxy;
@@ -2366,6 +2368,8 @@ export namespace main {
 	    nexChannel?: string;
 	    nexMajor?: string;
 	    nexDriverVer?: boolean;
+	    hwPoolOff?: boolean;
+	    newTpl?: any;
 	    nexSearchEngine?: string;
 	    profilesDir: string;
 	    apiPort: number;
@@ -2418,6 +2422,8 @@ export namespace main {
 	        this.nexChannel = source["nexChannel"];
 	        this.nexMajor = source["nexMajor"];
 	        this.nexDriverVer = source["nexDriverVer"];
+	        this.hwPoolOff = source["hwPoolOff"];
+	        this.newTpl = source["newTpl"];
 	        this.nexSearchEngine = source["nexSearchEngine"];
 	        this.profilesDir = source["profilesDir"];
 	        this.apiPort = source["apiPort"];

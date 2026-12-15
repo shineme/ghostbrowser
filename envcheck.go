@@ -402,9 +402,9 @@ func checkWebdriver(fp Fingerprint, chromium bool) EnvItem {
 func fontRange(os string) (int, int, []string, bool) {
 	switch os {
 	case "windows":
-		return 25, 120, winFonts, true
+		return 25, 330, winFonts, true
 	case "macos":
-		return 25, 150, macFonts, true
+		return 25, 460, macFonts, true
 	case "linux":
 		return 6, 80, linuxFonts, true
 	}
@@ -495,7 +495,6 @@ func modeCN(m string) string {
 	}
 	return "真实"
 }
-
 
 // uaOS returns the OS a User-Agent string claims.
 func uaOS(ua string) string {

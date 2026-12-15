@@ -155,6 +155,13 @@ func ParseProxyLine(line, defType string) (Proxy, error) {
 	if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
 		return Proxy{}, fmt.Errorf("empty")
 	}
+	if isCurlLine(line) {
+		core, err := curlProxyCore(line)
+		if err != nil {
+			return Proxy{}, err
+		}
+		line = core
+	}
 	name := ""
 	if i := strings.Index(line, " #"); i > 0 {
 		name, line = strings.TrimSpace(line[i+2:]), strings.TrimSpace(line[:i])
@@ -242,7 +249,7 @@ func PreviewProxyText(text, defType string, existing []Proxy) []ProxyPreview {
 	for _, p := range existing {
 		seen[proxyKey(p)] = true
 	}
-	lines := strings.Split(strings.ReplaceAll(text, "\r", ""), "\n")
+	lines := strings.Split(joinCurlLines(strings.ReplaceAll(text, "\r", "")), "\n")
 	if t := strings.TrimSpace(text); strings.HasPrefix(t, "[") {
 		var arr []json.RawMessage
 		if json.Unmarshal([]byte(t), &arr) == nil {
@@ -673,4 +680,124 @@ func runPool[T any](items []T, n int, fn func(T)) {
 	for range items {
 		<-done
 	}
+}
+
+// ---- curl commands pasted from a proxy provider's dashboard ----
+// curl -U "user-region-us:pass" -x "isp.decodo.com:10001" "https://ip.decodo.com/json"
+// curl --proxy socks5h://user:pass@host:1080 https://ipinfo.io
+
+func isCurlLine(line string) bool {
+	l := strings.ToLower(strings.TrimSpace(line))
+	return strings.HasPrefix(l, "curl ") || strings.HasPrefix(l, "curl.exe ")
+}
+
+// joinCurlLines folds "\" / "^" / "`" line continuations of a curl command into one line.
+func joinCurlLines(text string) string {
+	var b strings.Builder
+	lines := strings.Split(text, "\n")
+	prevCont := false
+	for i, l := range lines {
+		if prevCont {
+			l = strings.TrimLeft(l, " \t")
+		}
+		t := strings.TrimRight(l, " \t")
+		cont := strings.HasSuffix(t, "\\") || strings.HasSuffix(t, "^") || strings.HasSuffix(t, "`")
+		prevCont = cont
+		if cont {
+			b.WriteString(strings.TrimRight(t[:len(t)-1], " \t"))
+			b.WriteString(" ")
+			continue
+		}
+		b.WriteString(l)
+		if i < len(lines)-1 {
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+// shellFields splits a command line, honouring single and double quotes.
+func shellFields(s string) []string {
+	var out []string
+	var cur strings.Builder
+	var q rune
+	has := false
+	for _, r := range s {
+		switch {
+		case q != 0:
+			if r == q {
+				q = 0
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			q, has = r, true
+		case r == ' ' || r == '\t':
+			if has || cur.Len() > 0 {
+				out = append(out, cur.String())
+				cur.Reset()
+				has = false
+			}
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	if has || cur.Len() > 0 {
+		out = append(out, cur.String())
+	}
+	return out
+}
+
+// curlProxyCore turns a curl command into "scheme://user:pass@host:port".
+func curlProxyCore(line string) (string, error) {
+	f := shellFields(line)
+	var proxy, auth, scheme string
+	for i := 1; i < len(f); i++ {
+		a := f[i]
+		val := func() string {
+			if i+1 < len(f) {
+				i++
+				return f[i]
+			}
+			return ""
+		}
+		if k, v, ok := strings.Cut(a, "="); ok && strings.HasPrefix(k, "--") {
+			a, f = k, append(f[:i+1], append([]string{v}, f[i+1:]...)...)
+		}
+		switch a {
+		case "-x", "--proxy":
+			proxy = val()
+		case "-U", "--proxy-user":
+			auth = val()
+		case "--socks5", "--socks5-hostname":
+			proxy, scheme = val(), "socks5"
+		case "--socks4", "--socks4a":
+			proxy, scheme = val(), "socks4"
+		case "--preproxy":
+			val()
+		default:
+			if strings.HasPrefix(a, "-x") && len(a) > 2 {
+				proxy = a[2:]
+			} else if strings.HasPrefix(a, "-U") && len(a) > 2 {
+				auth = a[2:]
+			}
+		}
+	}
+	if proxy == "" {
+		return "", fmt.Errorf("curl 命令里没有 -x / --proxy 代理地址")
+	}
+	if scheme != "" && !strings.Contains(proxy, "://") {
+		proxy = scheme + "://" + proxy
+	}
+	if auth != "" && !strings.Contains(proxy, "@") {
+		if i := strings.Index(proxy, "://"); i >= 0 {
+			proxy = proxy[:i+3] + auth + "@" + proxy[i+3:]
+		} else {
+			proxy = auth + "@" + proxy
+		}
+	}
+	if strings.HasPrefix(strings.ToLower(proxy), "socks5h://") {
+		proxy = "socks5://" + proxy[len("socks5h://"):]
+	}
+	return proxy, nil
 }

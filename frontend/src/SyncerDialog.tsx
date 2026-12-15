@@ -1,5 +1,6 @@
 // 多窗口同步器: master + followers, per-type switches, random delay, tab sync,
 // window/tab actions and batch URL. Opened from the run strip (WindowTools).
+import { SyncTextCard } from './MoltParity';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, Profile } from './api';
@@ -333,6 +334,7 @@ export const SyncerDialog: React.FC<{ running: Profile[]; st: SyncerState; onClo
               </Tip>
             </div>
           </div>
+          <SyncTextCard windows={windows} need={needAny} />
         </div>
 
         <div className="dfoot sd-foot">

@@ -340,9 +340,9 @@ func TestCmdlineHasDir(t *testing.T) {
 	d := `C:\Users\me\GhostBrowser\profiles\abc`
 	for cmd, want := range map[string]bool{
 		`"C:\k\chrome.exe" --user-data-dir="C:\Users\me\GhostBrowser\profiles\abc" --type=gpu-process`: true,
-		`chrome.exe --user-data-dir=c:/users/me/ghostbrowser/profiles/abc`:                               true,
-		`chrome_crashpad_handler.exe --database=C:\Users\me\GhostBrowser\profiles\abc\Crashpad`:           true,
-		`chrome.exe --user-data-dir="C:\Users\me\GhostBrowser\profiles\abcd"`:                             false,
+		`chrome.exe --user-data-dir=c:/users/me/ghostbrowser/profiles/abc`:                             true,
+		`chrome_crashpad_handler.exe --database=C:\Users\me\GhostBrowser\profiles\abc\Crashpad`:        true,
+		`chrome.exe --user-data-dir="C:\Users\me\GhostBrowser\profiles\abcd"`:                          false,
 		`notepad.exe C:\other`: false,
 	} {
 		if got := cmdlineHasDir(cmd, d); got != want {

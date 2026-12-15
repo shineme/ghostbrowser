@@ -490,6 +490,8 @@ func uaOverride(fp Fingerprint, brands, fullList []map[string]string) map[string
 	case "windows":
 		if fp.OSVersion == "10" {
 			pver = "10.0.0"
+		} else if fp.PlatformVersion != "" {
+			pver = fp.PlatformVersion
 		}
 	case "macos":
 		platform, pver = "macOS", dotted(fp.OSVersion)

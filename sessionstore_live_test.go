@@ -145,10 +145,10 @@ func TestSessionStoreLive(t *testing.T) {
 	_, sid = openTab()
 	var got struct {
 		Auth, Tricky, Name, Blob, Compound, Big string
-		At                                   int64
-		Bytes                                []int
-		Tag, MapV, Own                       string
-		NaN, Indexed                         bool
+		At                                      int64
+		Bytes                                   []int
+		Tag, MapV, Own                          string
+		NaN, Indexed                            bool
 	}
 	check := `(async () => {
 	  const db = await new Promise((ok, no) => { const r = indexedDB.open('appdb'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });

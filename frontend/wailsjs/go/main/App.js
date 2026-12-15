@@ -969,3 +969,63 @@ export function NexFingerprint(arg1,arg2) {
 export function PreviewLaunchArgs(arg1) {
   return window['go']['main']['App']['PreviewLaunchArgs'](arg1);
 }
+
+export function VaultList(arg1) {
+  return window['go']['main']['App']['VaultList'](arg1);
+}
+
+export function VaultPut(arg1) {
+  return window['go']['main']['App']['VaultPut'](arg1);
+}
+
+export function VaultDelete(arg1) {
+  return window['go']['main']['App']['VaultDelete'](arg1);
+}
+
+export function VaultReveal(arg1) {
+  return window['go']['main']['App']['VaultReveal'](arg1);
+}
+
+export function VaultTOTP(arg1) {
+  return window['go']['main']['App']['VaultTOTP'](arg1);
+}
+
+export function VaultTOTPPreview(arg1) {
+  return window['go']['main']['App']['VaultTOTPPreview'](arg1);
+}
+
+export function VaultSummary() {
+  return window['go']['main']['App']['VaultSummary']();
+}
+
+export function VaultBackend() {
+  return window['go']['main']['App']['VaultBackend']();
+}
+
+export function VaultFill(arg1,arg2,arg3) {
+  return window['go']['main']['App']['VaultFill'](arg1,arg2,arg3);
+}
+
+export function ImportTablePreview(arg1,arg2) {
+  return window['go']['main']['App']['ImportTablePreview'](arg1,arg2);
+}
+
+export function ImportTable(arg1,arg2,arg3) {
+  return window['go']['main']['App']['ImportTable'](arg1,arg2,arg3);
+}
+
+export function PreflightProfile(arg1) {
+  return window['go']['main']['App']['PreflightProfile'](arg1);
+}
+
+export function HWPoolStats() {
+  return window['go']['main']['App']['HWPoolStats']();
+}
+
+export function SyncTypeText(arg1,arg2,arg3,arg4) {
+  return window['go']['main']['App']['SyncTypeText'](arg1,arg2,arg3,arg4);
+}
+
+export function LiveSnapshots(arg1) {
+  return window['go']['main']['App']['LiveSnapshots'](arg1);
+}

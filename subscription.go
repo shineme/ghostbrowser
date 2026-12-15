@@ -1217,4 +1217,3 @@ func (a *App) DeleteSubscription(id string, deleteNodes bool) error {
 	}
 	return err
 }
-

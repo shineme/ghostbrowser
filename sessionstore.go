@@ -485,7 +485,7 @@ func restoreSessionV2(s *sessionSnapV2, ws string) (restoreStats, error) {
 		_ = json.Unmarshal(m.Params, &p)
 		_, _ = c.call(m.Session, "Fetch.fulfillRequest", map[string]any{"requestId": p.RequestID, "responseCode": 200,
 			"responseHeaders": []map[string]string{{"name": "Content-Type", "value": "text/html; charset=utf-8"}, {"name": "Cache-Control", "value": "no-store"}},
-			"body": base64.StdEncoding.EncodeToString([]byte(blankDoc))})
+			"body":            base64.StdEncoding.EncodeToString([]byte(blankDoc))})
 	})
 	if err != nil {
 		return st, err

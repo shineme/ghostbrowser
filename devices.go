@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"ghostbrowser/internal/fontpool"
 	"math/rand"
 	"sort"
 	"strings"
@@ -377,6 +378,9 @@ func FingerprintCatalogFor(osName, devType, kernelMajor string) FPCatalog {
 		c.GPUs = append(c.GPUs, map[string]string{"vendor": g.vendor, "renderer": g.renderer})
 	}
 	c.Fonts = fontsFor(osName)
+	if fontpool.Supported(osName) {
+		c.Fonts = fontpool.All(osName)
+	}
 	if devType == "tv" && (osName == "tizen" || osName == "webos") {
 		c.UserAgents = c.UserAgents[:1] // TV browsers have one fixed build
 	}

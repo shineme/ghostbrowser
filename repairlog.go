@@ -207,12 +207,11 @@ func planRepair(p Profile, items []string, exit GeoMatch, hasProxy bool, rnd *ra
 		case "seed":
 			put(it, "noiseSeed", randomSeed())
 		case "fonts":
-			_, _, pool, ok := fontRange(fp.OS)
-			if !ok {
+			if _, _, _, ok := fontRange(fp.OS); !ok {
 				skipped = append(skipped, "字体：该设备类型不需要字体列表")
 				continue
 			}
-			put(it, "fonts", subsetFonts(rnd, pool))
+			put(it, "fonts", profileFonts(rnd, fp.OS, rnd.Int63n(1<<40)))
 		case "webdriver":
 			cleaned := strings.Join(strings.Fields(automationFlag.ReplaceAllString(fp.StartupParameters, "")), " ")
 			put(it, "startupParameters", cleaned)
