@@ -64,6 +64,7 @@ func (a *App) startup(ctx context.Context) {
 	a.auto = globalAuto
 	api.start(a.store)
 	remote.restart(a.store)
+	tunnel.sync(a.store)
 	if err := mcpSrv.start(a.store, false); err != nil {
 		println("mcp:", err.Error())
 	}
@@ -520,6 +521,7 @@ func (a *App) SaveSettings(s Settings) Settings {
 	out := a.store.PutSettings(s)
 	api.restart(a.store)
 	remote.restart(a.store)
+	tunnel.sync(a.store)
 	return out
 }
 

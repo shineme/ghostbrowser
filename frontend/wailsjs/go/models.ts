@@ -2377,6 +2377,10 @@ export namespace main {
 	    remotePort?: number;
 	    remotePass?: string;
 	    remoteScope?: string;
+	    remoteTunnel?: string;
+	    remoteCFToken?: string;
+	    remoteCFHost?: string;
+	    remoteGHMirror?: string;
 	    apiEnabled: boolean;
 	    apiKey: string;
 	    apiKeyOff: boolean;
@@ -2435,6 +2439,10 @@ export namespace main {
 	        this.remotePort = source["remotePort"];
 	        this.remotePass = source["remotePass"];
 	        this.remoteScope = source["remoteScope"];
+	        this.remoteTunnel = source["remoteTunnel"];
+	        this.remoteCFToken = source["remoteCFToken"];
+	        this.remoteCFHost = source["remoteCFHost"];
+	        this.remoteGHMirror = source["remoteGHMirror"];
 	        this.apiEnabled = source["apiEnabled"];
 	        this.apiKey = source["apiKey"];
 	        this.apiKeyOff = source["apiKeyOff"];

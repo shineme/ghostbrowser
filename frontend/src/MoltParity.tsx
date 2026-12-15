@@ -537,15 +537,93 @@ export const RemoteCard: React.FC<{ s: Settings; set: (p: Partial<Settings>) => 
       {st.urls.map((u: string) => <button type="button" key={u} className="rm-url" onClick={() => copy(u)} title="复制"><span className="num">{u}</span><Icon.copy s={13} /></button>)}
       {st.sessions > 0 && <button type="button" className="btn sm" onClick={() => A.RemoteKickAll().then(() => toast('已断开所有远程会话'))}>断开所有人</button>}
     </div>}
-    <details className="rm-help">
-      <summary>没有公网 IP？用 Tailscale 或 Cloudflare Tunnel</summary>
-      <div className="rm-help-b">
-        <div><b>Tailscale（推荐，只有你的设备能访问）</b><span>这台电脑和手机都装 Tailscale 并登录同一账号，然后用手机打开 <code>http://这台电脑的 100.x 地址:{port}</code>。如果想用 https 地址，在这台电脑上运行：</span>
-          <button type="button" className="rm-url" onClick={() => copy(ts)}><code>{ts}</code><Icon.copy s={13} /></button></div>
-        <div><b>Cloudflare Tunnel（任何地方都能用浏览器打开）</b><span>临时地址：装好 cloudflared 后运行下面的命令，会得到一个 trycloudflare.com 地址。想用固定域名的话，在 Cloudflare Zero Trust 建一个命名隧道并指向 <code>http://127.0.0.1:{port}</code>，最好再加一条 Access 邮箱验证。</span>
-          <button type="button" className="rm-url" onClick={() => copy(cf)}><code>{cf}</code><Icon.copy s={13} /></button></div>
-        <div className="sub">两种方式都只从这台电脑往外建连接，不需要公网 IP，也不用在路由器上转发端口。访问范围保持默认就能用。</div>
+    <TunnelPanel s={s} set={set} saved={saved} />
+  </div>;
+};
+
+// 公网访问：cloudflared / Tailscale — detect, one-click install, auto start
+const TunnelPanel: React.FC<{ s: Settings; set: (p: Partial<Settings>) => void; saved: Settings }> = ({ s, set, saved }) => {
+  const toast = useToast();
+  const x: any = s, sv: any = saved;
+  const [t, setT] = useState<any>(null);
+  const [showLog, setShowLog] = useState(false);
+  const [cfMode, setCfMode] = useState<string>((s as any).remoteCFToken ? 'token' : 'quick');
+  const busyRef = useRef(false);
+  useEffect(() => {
+    let alive = true, h: any;
+    const tick = async () => {
+      try { const r = await A.TunnelStatus(); if (alive) { setT(r); busyRef.current = !!r.busy; } } catch { }
+      if (alive) h = setTimeout(tick, busyRef.current ? 1000 : 3000);
+    };
+    tick();
+    return () => { alive = false; clearTimeout(h); };
+  }, [sv.remoteTunnel, sv.remoteOn, sv.remoteCFToken, sv.remotePort]);
+  const prov: string = x.remoteTunnel || '';
+  const savedProv: string = sv.remoteTunnel || '';
+  const pending = prov !== savedProv || (x.remoteCFToken || '') !== (sv.remoteCFToken || '');
+  const copy = (u: string) => { navigator.clipboard?.writeText(u).then(() => toast('已复制')).catch(() => toast(u)); };
+  const call = async (fn: () => Promise<any>) => { try { await fn(); setT(await A.TunnelStatus()); busyRef.current = true; } catch (e) { toast(err(e), 'bad'); } };
+  const installed = prov === 'cloudflared' ? t?.cfInstalled : prov === 'tailscale' ? t?.tsInstalled : false;
+  const busy = t?.busy;
+  let state = '', tone = '';
+  if (!prov) state = '';
+  else if (busy) { state = busy; tone = 'busy'; }
+  else if (!installed) { state = '未安装'; tone = 'warn'; }
+  else if (pending) { state = '保存设置后生效'; tone = 'warn'; }
+  else if (!sv.remoteOn) { state = '先开启远程访问'; tone = 'warn'; }
+  else if (t?.running) { state = '已连通'; tone = 'on'; }
+  else if (prov === 'tailscale' && t?.tsState !== 'Running') { state = t?.tsState === 'NeedsLogin' ? '需要登录' : '未连接'; tone = 'warn'; }
+  else { state = '连接中…'; tone = 'busy'; }
+  return <div className="tn">
+    <div className="tn-h"><b>公网访问</b><span className="sub">没有公网 IP 也能在外面打开，不用改路由器</span>{state && <span className={`tn-state ${tone}`}>{tone === 'on' && <i />}{tone === 'busy' && <span className="sd-spin" />}{state}</span>}</div>
+    <div className="tn-pick" role="radiogroup">
+      {([['', '不使用', '只在局域网里访问'], ['tailscale', 'Tailscale', '只有登录同一账号的设备能连，最安全'], ['cloudflared', 'Cloudflare Tunnel', '任何浏览器都能打开，可绑定自己的域名']] as [string, string, string][]).map(([id, n, d]) =>
+        <button type="button" key={id} role="radio" aria-checked={prov === id} className={`tn-opt ${prov === id ? 'on' : ''}`} onClick={() => set({ remoteTunnel: id } as any)}>
+          <span className="tn-r" /><span><b>{n}</b><span>{d}</span></span>
+          {id && t && <span className={`tn-tag ${(id === 'cloudflared' ? t.cfInstalled : t.tsInstalled) ? 'ok' : ''}`}>{(id === 'cloudflared' ? t.cfInstalled : t.tsInstalled) ? '已安装' : '未安装'}</span>}
+        </button>)}
+    </div>
+    {prov && t && !installed && <div className="tn-box">
+      <div className="tn-box-t">{prov === 'cloudflared'
+        ? <>这台电脑还没有 cloudflared。一键从 Cloudflare 官方 GitHub 下载（约 20 MB，免安装，校验 SHA-256），放到 GhostBrowser 的工具目录。</>
+        : <>这台电脑还没有 Tailscale。一键下载官方安装包并安装，Windows 会弹窗请你允许一次；装好后会打开网页让你登录 Tailscale 账号。</>}</div>
+      {busy ? <div className="tn-prog"><div><i style={{ width: `${Math.max(4, t.percent || 0)}%` }} /></div><span className="num">{t.percent ? `${t.percent}%` : ''}</span></div>
+        : <button type="button" className="btn primary" onClick={() => call(() => A.TunnelInstall(prov))}><Icon.download s={14} /> 一键安装 {prov === 'cloudflared' ? 'cloudflared' : 'Tailscale'}</button>}
+      {prov === 'cloudflared' && <Field label="GitHub 下载慢时的加速前缀（可选）"><input type="text" value={x.remoteGHMirror || ''} onChange={e => set({ remoteGHMirror: e.target.value } as any)} placeholder="例如 https://ghfast.top/" spellCheck={false} /></Field>}
+    </div>}
+    {prov === 'cloudflared' && t?.cfInstalled && <div className="tn-box">
+      <div className="grid2">
+        <Field label="隧道方式">
+          <select value={x.remoteCFToken ? 'token' : cfMode} onChange={e => { setCfMode(e.target.value); if (e.target.value === 'quick') set({ remoteCFToken: '' } as any); }}>
+            <option value="quick">临时地址（免账号，每次启动地址会变）</option>
+            <option value="token">固定域名（Cloudflare Zero Trust 隧道令牌）</option>
+          </select>
+        </Field>
+        <Field label="版本"><input type="text" readOnly value={`cloudflared ${t.cfVersion || ''}`} /></Field>
       </div>
-    </details>
+      {(x.remoteCFToken || cfMode === 'token') && <div className="grid2">
+        <Field label="隧道令牌（Zero Trust → Networks → Tunnels → 安装命令里 --token 后面那串）"><input type="password" value={x.remoteCFToken || ''} onChange={e => set({ remoteCFToken: e.target.value.trim().replace(/^.*--token\s+/, '') } as any)} placeholder="eyJhIjoi…" autoComplete="off" spellCheck={false} /></Field>
+        <Field label={`公网域名（隧道里指向 http://127.0.0.1:${x.remotePort || 25330}）`}><input type="text" value={x.remoteCFHost || ''} onChange={e => set({ remoteCFHost: e.target.value } as any)} placeholder="remote.example.com" spellCheck={false} /></Field>
+      </div>}
+      {!pending && sv.remoteOn && <div className="tn-act"><button type="button" className="btn sm" onClick={() => call(() => A.TunnelRestart())}><Icon.refresh s={13} /> 重新连接{!x.remoteCFToken ? '（换一个地址）' : ''}</button></div>}
+    </div>}
+    {prov === 'tailscale' && t?.tsInstalled && <div className="tn-box">
+      {t.tsState === 'Running'
+        ? <div className="tn-box-t">已登录 Tailscale{t.tsName ? `，本机名 ${t.tsName}` : ''}。手机或另一台电脑装好 Tailscale、登录同一账号后，打开下面的地址即可。</div>
+        : <div className="tn-box-t">Tailscale 已安装，但这台电脑还没连上。点下面按钮会打开网页登录，登录后自动连接。</div>}
+      <div className="tn-act">
+        {t.tsState !== 'Running' && <button type="button" className="btn primary" disabled={!!busy} onClick={() => call(() => A.TailscaleLogin())}><Icon.link s={14} /> 登录并连接</button>}
+        {t.tsState === 'Running' && sv.remoteOn && (t.tsServe
+          ? <button type="button" className="btn sm" disabled={!!busy} onClick={() => call(() => A.TailscaleServe(false))}>关闭 https 地址</button>
+          : <button type="button" className="btn sm" disabled={!!busy} onClick={() => call(() => A.TailscaleServe(true))}><Icon.shield s={13} /> 再开一个 https 地址（*.ts.net）</button>)}
+      </div>
+    </div>}
+    {prov && t?.running && t.urls?.length > 0 && <div className="rm-urls">
+      <span className="sub">在外网打开</span>
+      {t.urls.map((u: string) => <button type="button" key={u} className="rm-url hi" onClick={() => copy(u)} title="复制"><span className="num">{u}</span><Icon.copy s={13} /></button>)}
+    </div>}
+    {t?.error && !busy && prov && <div className="rm-note bad"><Icon.alert s={14} /> {t.error}</div>}
+    {prov === 'cloudflared' && !x.remoteCFToken && t?.running && <div className="sub tn-foot">临时地址谁拿到都能打开登录页，访问密码就是唯一的门，请设得足够长。想要固定域名和邮箱验证，换成「固定域名」并在 Cloudflare Access 里加规则。</div>}
+    {t?.log?.length > 0 && prov && <div className="tn-log"><button type="button" className="tn-log-b" onClick={() => setShowLog(v => !v)}>{showLog ? '收起日志' : `查看日志（${t.log.length}）`}</button>{showLog && <pre>{t.log.join('\n')}</pre>}</div>}
   </div>;
 };

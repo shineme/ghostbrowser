@@ -61,6 +61,7 @@ func main() {
 		OnBeforeClose: app.beforeClose, // close-to-tray (appshell.go)
 		OnShutdown: func(_ context.Context) {
 			stopTray()
+			tunnel.stopCF()
 			runReg.stopAll()
 			coreMgr.StopAll() // mihomo core (core.go)
 			globalAuto.Drain(90 * time.Second)
