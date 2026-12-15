@@ -119,6 +119,13 @@ func (r *remoteServer) restart(store *Store) {
 	mux.HandleFunc("/api/downloads", r.authed(r.handleDownloads))
 	mux.HandleFunc("/api/download", r.authed(r.handleDownload))
 	mux.HandleFunc("/ws", r.authed(r.handleWS))
+	mux.HandleFunc("/favicon.ico", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	mux.HandleFunc("/app", r.handleApp)
+	mux.HandleFunc("/app/", r.handleApp)
+	mux.HandleFunc("/app/bridge.js", r.authed(r.handleBridge))
+	mux.HandleFunc("/assets/", r.authed(r.handleAsset))
+	mux.HandleFunc("/api/call", r.authed(r.handleCall))
+	mux.HandleFunc("/api/events", r.authed(r.handleEvents))
 	srv := &http.Server{Handler: r.gate(mux), ReadHeaderTimeout: 10 * time.Second}
 	r.srv = srv
 	go func() { _ = srv.Serve(ln) }()

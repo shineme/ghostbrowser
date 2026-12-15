@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, Profile, Proxy, Settings } from './api';
-import { Icon, Field, Toggle, useToast, useConfirm, useExit, Segmented, ago, OsIcon, Latency } from './ui';
+import { Icon, Field, Toggle, useToast, useConfirm, useExit, Segmented, ago, OsIcon, Latency, isRemote } from './ui';
 
 const A = api as any;
 const err = (e: any) => String(e?.message || e);
@@ -512,6 +512,7 @@ export const RemoteCard: React.FC<{ s: Settings; set: (p: Partial<Settings>) => 
       {st && <span className={`rm-state ${st.running ? 'on' : st.error ? 'bad' : ''}`}>{st.running ? <><i />运行中{st.sessions ? ` · ${st.sessions} 人在操作` : ''}</> : st.error ? '未启动' : '已关闭'}</span>}
     </div>
     <Toggle on={!!x.remoteOn} onChange={v => { set({ remoteOn: v } as any); if (v && !pw) gen(); }} label="开启远程访问" hint="开启后，之后启动的窗口在被遮挡或最小化时也保持刷新，画面不会卡住" />
+    {isRemote() && <div className="rm-lockednote"><Icon.shield s={14} /> 你正在远程操作。远程访问和公网访问的设置只能在这台电脑上修改，这里的改动不会生效。</div>}
     <div className="grid2">
       <Field label="端口"><input type="number" min={1024} max={65535} value={port} onChange={e => set({ remotePort: +e.target.value || 0 } as any)} /></Field>
       <Field label="访问范围">

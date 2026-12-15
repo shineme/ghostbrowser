@@ -462,7 +462,14 @@ export const useMaximised = () => {
   return max;
 };
 
-export const WindowControls: React.FC<{ max: boolean }> = ({ max }) => (
+export const isRemote = () => !!(window as any).__GB_REMOTE__;
+
+export const WindowControls: React.FC<{ max: boolean }> = ({ max }) => isRemote() ? (
+  <div className="winctl remote">
+    <span className="rm-badge" title="你正在通过远程访问操作这台电脑"><i />远程</span>
+    <a className="rm-back" href="/" title="回到预览墙">预览墙</a>
+  </div>
+) : (
   <div className="winctl">
     <button title="最小化" onClick={() => rt()?.WindowMinimise?.()}>
       <svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 6h8" stroke="currentColor" strokeWidth="1.2" /></svg>

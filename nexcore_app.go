@@ -28,7 +28,7 @@ func (a *App) NexKernelDownload(coreType, major string) (NexProgress, error) {
 	if nexMgr.emit == nil {
 		nexMgr.emit = func(p NexProgress) {
 			if a.ctx != nil {
-				wruntime.EventsEmit(a.ctx, "nex:kernel", p)
+				emitEvent(a.ctx, "nex:kernel", p)
 			}
 		}
 	}

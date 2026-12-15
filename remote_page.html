@@ -13,6 +13,7 @@ button{cursor:pointer}
 .hide{display:none!important}
 .btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--hair);background:var(--card2);font-size:13px;font-weight:550;white-space:nowrap;transition:background .15s,border-color .15s,transform .1s}
 .btn:hover{background:var(--card3);border-color:var(--hair2)}.btn:active{transform:scale(.97)}
+a.btn{color:inherit;text-decoration:none}
 .btn.icon{width:34px;padding:0;justify-content:center}
 .btn.pri{background:linear-gradient(180deg,var(--a1),var(--a2));border-color:transparent;color:#120a2a}
 .btn:focus-visible,.inp:focus-visible{outline:2px solid var(--a1);outline-offset:2px}
@@ -83,7 +84,7 @@ svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:
 <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/></symbol>
 <symbol id="i-kb" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
 <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
-<symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></symbol></svg>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol><symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/></symbol></svg>
 
 <main id="login" class="hide">
   <div class="lg">
@@ -95,7 +96,7 @@ svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:
 </main>
 
 <main id="wall" class="hide">
-  <div class="top"><div><h2>预览墙</h2><div class="sub" id="wsub">正在读取运行中的窗口…</div></div><span class="sp"></span><button class="btn" id="logout" title="退出"><svg><use href="#i-out"/></svg><span class="desk">退出</span></button></div>
+  <div class="top"><div><h2>预览墙</h2><div class="sub" id="wsub">正在读取运行中的窗口…</div></div><span class="sp"></span><a class="btn" id="toapp" href="/app" title="环境管理"><svg><use href="#i-grid"/></svg><span class="desk">环境管理</span></a><button class="btn" id="logout" title="退出"><svg><use href="#i-out"/></svg><span class="desk">退出</span></button></div>
   <div class="grid" id="grid"></div>
 </main>
 
@@ -134,8 +135,9 @@ let toastT; const toast = m => { const t = $('toast'); t.textContent = m; t.clas
 const show = v => { ['login', 'wall', 'ctl'].forEach(k => $(k).classList.toggle('hide', k !== v)); };
 
 // ---------- login ----------
+const afterLogin = () => { if (new URLSearchParams(location.search).get('next') === 'app') { location.href = '/app'; return; } openWall(); };
 async function boot() {
-  try { const r = await (await api('/api/login')).json(); if (r.ok) return openWall(); } catch (e) {}
+  try { const r = await (await api('/api/login')).json(); if (r.ok) return afterLogin(); } catch (e) {}
   show('login'); $('pw').focus();
 }
 $('lgf').onsubmit = async e => {
@@ -143,7 +145,7 @@ $('lgf').onsubmit = async e => {
   try {
     const r = await api('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('pw').value }) });
     const j = await r.json().catch(() => ({}));
-    if (j.ok) { $('pw').value = ''; openWall(); } else { $('lgmsg').textContent = j.error || '登录失败'; $('pw').select(); }
+    if (j.ok) { $('pw').value = ''; afterLogin(); } else { $('lgmsg').textContent = j.error || '登录失败'; $('pw').select(); }
   } catch (e) { $('lgmsg').textContent = '连不上主机'; }
   $('lgb').disabled = false;
 };

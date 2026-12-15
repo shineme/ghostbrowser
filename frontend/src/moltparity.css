@@ -285,3 +285,11 @@
 .tn-log-b:hover { color: var(--txt-2); }
 .tn-log pre { margin: 8px 0 0; max-height: 180px; overflow: auto; padding: 10px; border-radius: 10px; background: var(--card); box-shadow: var(--edge); font-size: 11.5px; line-height: 1.55; color: var(--txt-2); white-space: pre-wrap; word-break: break-all; }
 @media (max-width: 900px) { .tn-pick { grid-template-columns: 1fr; } }
+
+/* ---------- running inside the remote 管理后台 ---------- */
+.winctl.remote { display: flex; align-items: center; gap: 8px; }
+.winctl.remote .rm-badge { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 30%, transparent); }
+.winctl.remote .rm-badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.winctl.remote .rm-back { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 9px; font-size: 12.5px; font-weight: 550; color: var(--txt); text-decoration: none; background: var(--card-2); box-shadow: var(--edge); }
+.winctl.remote .rm-back:hover { background: var(--card-3); }
+.rm-lockednote { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--txt-2); padding: 10px 12px; border-radius: 10px; background: var(--card-2); box-shadow: var(--edge); margin-bottom: 12px; }

@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // ---------------------------------------------------------------- change IP
@@ -114,7 +112,7 @@ func (a *App) proxyHealthLoop() {
 			}
 		}
 		if a.ctx != nil {
-			wruntime.EventsEmit(a.ctx, "proxy:health", map[string]any{"checked": len(list), "failed": bad, "at": time.Now().Unix()})
+			emitEvent(a.ctx, "proxy:health", map[string]any{"checked": len(list), "failed": bad, "at": time.Now().Unix()})
 		}
 	}
 }
