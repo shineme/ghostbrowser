@@ -229,6 +229,12 @@ func (c *mcpCore) callTool(t *mcpTool, args map[string]any, source string) map[s
 	if err != nil {
 		return map[string]any{"content": []any{map[string]any{"type": "text", "text": "Error: " + err.Error()}}, "isError": true}
 	}
+	if img, ok := out.(mcpImage); ok {
+		return map[string]any{"content": []any{
+			map[string]any{"type": "image", "data": img.Data, "mimeType": img.Mime},
+			map[string]any{"type": "text", "text": img.Note},
+		}, "isError": false}
+	}
 	text, _ := json.MarshalIndent(out, "", "  ")
 	res := map[string]any{"content": []any{map[string]any{"type": "text", "text": string(text)}}, "isError": false}
 	// structuredContent must be an object.
