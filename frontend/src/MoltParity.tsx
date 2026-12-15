@@ -612,7 +612,9 @@ const TunnelPanel: React.FC<{ s: Settings; set: (p: Partial<Settings>) => void; 
         ? <div className="tn-box-t">已登录 Tailscale{t.tsName ? `，本机名 ${t.tsName}` : ''}。手机或另一台电脑装好 Tailscale、登录同一账号后，打开下面的地址即可。</div>
         : <div className="tn-box-t">Tailscale 已安装，但这台电脑还没连上。点下面按钮会打开网页登录，登录后自动连接。</div>}
       <div className="tn-act">
-        {t.tsState !== 'Running' && <button type="button" className="btn primary" disabled={!!busy} onClick={() => call(() => A.TailscaleLogin())}><Icon.link s={14} /> 登录并连接</button>}
+        {t.tsState !== 'Running' && <button type="button" className="btn primary" disabled={!!busy} onClick={() => call(() => A.TailscaleLogin())}><Icon.link s={14} /> {t.error ? '重新登录' : '登录并连接'}</button>}
+        {t.tsState !== 'Running' && t.tsAuthURL && <button type="button" className="btn sm" onClick={() => { (window as any).runtime?.BrowserOpenURL ? (window as any).runtime.BrowserOpenURL(t.tsAuthURL) : window.open(t.tsAuthURL); }}>打开登录页</button>}
+        {t.tsState !== 'Running' && t.tsAuthURL && <button type="button" className="btn sm" onClick={() => copy(t.tsAuthURL)}><Icon.copy s={13} /> 复制登录链接</button>}
         {t.tsState === 'Running' && sv.remoteOn && (t.tsServe
           ? <button type="button" className="btn sm" disabled={!!busy} onClick={() => call(() => A.TailscaleServe(false))}>关闭 https 地址</button>
           : <button type="button" className="btn sm" disabled={!!busy} onClick={() => call(() => A.TailscaleServe(true))}><Icon.shield s={13} /> 再开一个 https 地址（*.ts.net）</button>)}

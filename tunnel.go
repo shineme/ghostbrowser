@@ -51,6 +51,7 @@ type TunnelStatus struct {
 	TSIPs       []string `json:"tsIPs,omitempty"`
 	TSName      string   `json:"tsName,omitempty"` // machine.tailnet.ts.net
 	TSServe     bool     `json:"tsServe"`
+	TSAuthURL   string   `json:"tsAuthURL,omitempty"` // login page while signing in
 
 	Running bool     `json:"running"` // tunnel up and reachable
 	URLs    []string `json:"urls"`
@@ -69,6 +70,7 @@ type tunnelMgr struct {
 	cfUp    bool
 	cfKey   string // what the running process was started with
 	cfLast  string // last output line
+	authURL string
 	busy    string
 	pct     int
 	err     string
@@ -199,6 +201,9 @@ func (t *tunnelMgr) tsStatus(force bool) TunnelStatus {
 				}
 			}
 			st.TSName = strings.TrimSuffix(j.Self.DNSName, ".")
+			if j.BackendState != "Running" {
+				st.TSAuthURL = j.AuthURL
+			}
 		} else if strings.Contains(strings.ToLower(out), "not running") || strings.Contains(out, "failed to connect") {
 			st.TSState = "Stopped"
 		}
@@ -217,13 +222,20 @@ func (t *tunnelMgr) tsStatus(force bool) TunnelStatus {
 func (t *tunnelMgr) Status() TunnelStatus {
 	st := t.store.GetSettings()
 	ts := t.tsStatus(false)
-	out := TunnelStatus{Provider: st.RemoteTunnel, TSInstalled: ts.TSInstalled, TSState: ts.TSState, TSIPs: ts.TSIPs, TSName: ts.TSName, TSServe: ts.TSServe, URLs: []string{}}
+	out := TunnelStatus{Provider: st.RemoteTunnel, TSInstalled: ts.TSInstalled, TSState: ts.TSState, TSIPs: ts.TSIPs, TSName: ts.TSName, TSServe: ts.TSServe, TSAuthURL: ts.TSAuthURL, URLs: []string{}}
 	if p := cfFind(); p != "" {
 		out.CFInstalled, out.CFPath = true, p
 		out.CFVersion = cfVersion(p)
 	}
 	port := remotePortOf(st)
 	t.mu.Lock()
+	if st.RemoteTunnel == "tailscale" && ts.TSState == "Running" && strings.HasPrefix(t.err, "Tailscale 没有连上") {
+		t.err = ""
+		t.logf("Tailscale 已连接：%s", strings.Join(ts.TSIPs, ", "))
+	}
+	if ts.TSAuthURL != "" && t.authURL == "" {
+		t.authURL = ts.TSAuthURL
+	}
 	out.Busy, out.Percent, out.Error = t.busy, t.pct, t.err
 	out.Log = append([]string{}, t.log...)
 	cfUp, cfURL := t.cfUp, t.cfURL
@@ -629,7 +641,9 @@ func (t *tunnelMgr) tsUp(ctx context.Context) error {
 	t.logf("连接 Tailscale…")
 	t.mu.Unlock()
 	t.setBusy("正在连接 Tailscale", 0)
-	cmd := exec.Command(bin, "up", "--timeout=180s")
+	// 10 minutes: logging in from China can be slow; if it still runs out,
+	// the login page stays valid and the panel turns green once it is done.
+	cmd := exec.Command(bin, "up", "--timeout=600s")
 	hideConsole(cmd)
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
@@ -646,6 +660,9 @@ func (t *tunnelMgr) tsUp(ctx context.Context) error {
 		if u := tsURLRe.FindString(line); u != "" && !opened {
 			opened = true
 			t.mu.Lock()
+			t.authURL = u
+			t.mu.Unlock()
+			t.mu.Lock()
 			t.logf("请在打开的网页里登录 Tailscale")
 			t.mu.Unlock()
 			t.setBusy("请在浏览器里完成 Tailscale 登录…", 0)
@@ -659,6 +676,10 @@ func (t *tunnelMgr) tsUp(ctx context.Context) error {
 		msg := strings.TrimSpace(strings.Join(tail, " "))
 		if strings.Contains(msg, "Access is denied") || strings.Contains(msg, "拒绝访问") {
 			msg = "没有权限，请在 Tailscale 托盘图标里登录"
+		} else if strings.Contains(msg, "timeout waiting") {
+			msg = "等待登录超时。登录页仍然有效：在网页里登录完会自动变成已连通；也可以点「重新登录」再来一次"
+		} else if i := strings.Index(msg, "To authenticate, visit:"); i >= 0 {
+			msg = "还没有完成网页登录"
 		}
 		return t.fail(fmt.Errorf("Tailscale 没有连上：%s", msg))
 	}
