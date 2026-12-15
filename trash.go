@@ -293,6 +293,9 @@ func (s *Store) PurgeTrash(source string, ids []string, detail string) int {
 		delete(s.Trash, id)
 		s.saveLocked()
 		s.mu.Unlock()
+		if _, live := s.GetProfile(id); !live {
+			vaultSt.DeleteProfile(id)
+		}
 		s.auditNamed(source, "profile.purge", id, p.Name, err, detail)
 		n++
 	}

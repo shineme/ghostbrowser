@@ -32,6 +32,7 @@ func (a *App) startup(ctx context.Context) {
 	nexMgr.emit = func(p NexProgress) { wruntime.EventsEmit(a.ctx, "nex:kernel", p) }
 	nexMgr.mu.Unlock()
 	nexAutoNotify = func(msg string) { wruntime.EventsEmit(a.ctx, "nex:auto", msg) }
+	vaultSt.init(a.store.dir)
 	hwPoolEnabled = func() bool { return !a.store.GetSettings().HWPoolOff }
 	hwUsedSignatures = func() map[string]int {
 		m := map[string]int{}
