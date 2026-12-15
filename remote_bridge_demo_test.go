@@ -17,5 +17,9 @@ func TestRemoteBridgeDemo(t *testing.T) {
 	remoteApp.CreateProfiles("社媒", "macos", 2, "", "社媒")
 	s.Settings.RemoteOn, s.Settings.RemotePort, s.Settings.RemotePass, s.Settings.RemoteScope = true, 25398, "demo-123", "local"
 	remote.restart(s)
-	time.Sleep(90 * time.Second)
+	d := 90 * time.Second
+	if v, _ := time.ParseDuration(os.Getenv("GB_BRIDGE_DEMO_FOR")); v > 0 {
+		d = v
+	}
+	time.Sleep(d)
 }
