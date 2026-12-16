@@ -89,8 +89,13 @@ func (a *App) LiveSnapshots(ids []string) []LiveFrame {
 			switch {
 			case !ok:
 				f.Error = "未运行"
-			case rs.DebugPort == 0 || rs.Kernel == "firefox":
+			case rs.DebugPort == 0:
 				f.Error = "这个内核不支持预览"
+			case rs.Kernel == "firefox":
+				var err error
+				if f.Data, err = ffThumb(id, 45); err != nil {
+					f.Error = err.Error()
+				}
 			default:
 				ws, u, t, err := activePage(rs.DebugPort)
 				if err != nil {

@@ -197,7 +197,8 @@ type remoteSess struct {
 	frame   chan []byte // latest frame only
 	closed  chan struct{}
 	once    sync.Once
-	dlNames sync.Map // guid -> file name
+	dlNames sync.Map  // guid -> file name
+	ff      *ffRemote // Firefox kernel (BiDi) instead of CDP
 }
 
 var remoteClients sync.Map // *remoteSess -> struct{}
@@ -242,7 +243,7 @@ func (r *remoteServer) handleWS(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "环境没有在运行", 404)
 		return
 	}
-	if rs.Kernel == "firefox" || rs.DebugPort == 0 || !strings.HasPrefix(rs.WSURL, "ws") {
+	if rs.Kernel != "firefox" && (rs.DebugPort == 0 || !strings.HasPrefix(rs.WSURL, "ws")) {
 		http.Error(w, "这个内核不支持远程操作", 400)
 		return
 	}
@@ -269,7 +270,11 @@ func (r *remoteServer) handleWS(w http.ResponseWriter, req *http.Request) {
 		r.mu.Unlock()
 	}()
 
-	if err := s.start(); err != nil {
+	start := s.start
+	if rs.Kernel == "firefox" {
+		start = s.ffStart
+	}
+	if err := start(); err != nil {
 		s.out(map[string]any{"t": "bye", "msg": err.Error()})
 		return
 	}
@@ -556,6 +561,9 @@ func clamp01(v float64) float64 {
 }
 
 func (s *remoteSess) handle(in remoteIn) error {
+	if s.ff != nil {
+		return s.ffHandle(in)
+	}
 	s.mu.Lock()
 	p, w, h := s.page, s.devW, s.devH
 	s.mu.Unlock()
@@ -602,7 +610,7 @@ func (s *remoteSess) handle(in remoteIn) error {
 		if u == "" {
 			return nil
 		}
-		if !strings.Contains(u, "://") && !strings.HasPrefix(u, "about:") {
+		if !strings.Contains(u, "://") && !strings.HasPrefix(u, "about:") && !strings.HasPrefix(u, "data:") {
 			if strings.Contains(u, ".") && !strings.Contains(u, " ") {
 				u = "https://" + u
 			} else {
