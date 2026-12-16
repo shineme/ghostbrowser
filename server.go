@@ -38,7 +38,10 @@ func serverFlags() []string {
 	if !headless || runtime.GOOS == "windows" {
 		return nil
 	}
-	out := []string{"--disable-dev-shm-usage"}
+	// A VPS has no GPU: without SwiftShader Chrome turns WebGL off, and a
+	// missing WebGL context is itself a red flag. The renderer string seen by
+	// pages is still the fingerprint's own (injected), not SwiftShader's.
+	out := []string{"--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"}
 	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 		out = append(out, "--headless=new")
 	}

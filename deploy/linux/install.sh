@@ -54,21 +54,28 @@ exec /usr/local/bin/ghostbrowser --server --data /var/lib/ghostbrowser "${GB_ARG
 RUN
 chmod 0755 /usr/local/bin/ghostbrowser-run
 
-cat > /etc/systemd/system/ghostbrowser-xvfb.service <<'UNIT'
+# 找一个没被占用的显示号（别的程序常用 :99）
+DISP=121
+while [[ -e /tmp/.X11-unix/X$DISP || -e /tmp/.X$DISP-lock ]]; do DISP=$((DISP+1)); done
+if systemctl is-active --quiet ghostbrowser-xvfb 2>/dev/null; then
+  DISP=$(sed -n 's/^ExecStart=.*Xvfb :\([0-9]*\).*/\1/p' /etc/systemd/system/ghostbrowser-xvfb.service)
+fi
+
+cat > /etc/systemd/system/ghostbrowser-xvfb.service <<UNIT
 [Unit]
-Description=GhostBrowser virtual display (Xvfb :99)
+Description=GhostBrowser virtual display (Xvfb :$DISP)
 After=network.target
 
 [Service]
 User=ghost
-ExecStart=/usr/bin/Xvfb :99 -screen 0 2560x1440x24 -nolisten tcp
+ExecStart=/usr/bin/Xvfb :$DISP -screen 0 2560x1440x24 -nolisten tcp
 Restart=always
 
 [Install]
 WantedBy=multi-user.target
 UNIT
 
-cat > /etc/systemd/system/ghostbrowser.service <<'UNIT'
+cat > /etc/systemd/system/ghostbrowser.service <<UNIT
 [Unit]
 Description=GhostBrowser server mode
 After=network-online.target ghostbrowser-xvfb.service
@@ -77,7 +84,7 @@ Requires=ghostbrowser-xvfb.service
 
 [Service]
 User=ghost
-Environment=DISPLAY=:99
+Environment=DISPLAY=:$DISP
 Environment=HOME=/var/lib/ghostbrowser
 ExecStart=/usr/local/bin/ghostbrowser-run
 Restart=always
@@ -92,7 +99,8 @@ UNIT
 chgrp ghost /etc/ghostbrowser.conf && chmod 640 /etc/ghostbrowser.conf
 
 systemctl daemon-reload
-systemctl enable --now ghostbrowser-xvfb.service ghostbrowser.service
+systemctl enable ghostbrowser-xvfb.service ghostbrowser.service
+systemctl restart ghostbrowser-xvfb.service ghostbrowser.service
 sleep 3
 systemctl --no-pager --lines=12 status ghostbrowser.service || true
 echo

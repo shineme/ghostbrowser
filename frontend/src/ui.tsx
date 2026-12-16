@@ -463,6 +463,8 @@ export const useMaximised = () => {
 };
 
 export const isRemote = () => !!(window as any).__GB_REMOTE__;
+/** server mode (Linux VPS, no window): the remote page is the only UI, so tunnel settings are editable */
+export const isServer = () => !!(window as any).__GB_SERVER__;
 
 export const WindowControls: React.FC<{ max: boolean }> = ({ max }) => isRemote() ? (
   <div className="winctl remote">
