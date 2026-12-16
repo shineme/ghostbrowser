@@ -25,7 +25,10 @@ done
 echo "==> 安装依赖（Xvfb、中文字体、Chromium）"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq xvfb fonts-noto-cjk fonts-noto-color-emoji ca-certificates curl >/dev/null
+apt-get install -y -qq xvfb fonts-noto-cjk fonts-noto-color-emoji ca-certificates curl xz-utils bzip2 >/dev/null
+# Firefox 内核（一键安装的官方 Linux 版）需要的运行库
+apt-get install -y -qq libgtk-3-0t64 libasound2t64 libx11-xcb1 libxtst6 libdbus-glib-1-2 >/dev/null 2>&1 \
+  || apt-get install -y -qq libgtk-3-0 libasound2 libx11-xcb1 libxtst6 libdbus-glib-1-2 >/dev/null 2>&1 || true
 if ! command -v google-chrome >/dev/null && ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null; then
   if [[ "$(dpkg --print-architecture)" == "amd64" ]] && curl -fsSL -m 60 -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb; then
     apt-get install -y -qq /tmp/chrome.deb >/dev/null && rm -f /tmp/chrome.deb

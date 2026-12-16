@@ -41,7 +41,10 @@ func serverFlags() []string {
 	// A VPS has no GPU: without SwiftShader Chrome turns WebGL off, and a
 	// missing WebGL context is itself a red flag. The renderer string seen by
 	// pages is still the fingerprint's own (injected), not SwiftShader's.
-	out := []string{"--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"}
+	out := []string{"--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist",
+		// 2D canvas on the CPU, like OffscreenCanvas: with GPU raster in Xvfb the two
+		// export different bytes for one drawing, which checkers call tampering
+		"--disable-accelerated-2d-canvas"}
 	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 		out = append(out, "--headless=new")
 	}
