@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, Profile, Proxy, Settings } from './api';
-import { Icon, Field, Toggle, useToast, useConfirm, useExit, Segmented, ago, OsIcon, Latency, isRemote } from './ui';
+import { Icon, Field, Toggle, useToast, useConfirm, useExit, Segmented, ago, OsIcon, Latency, isRemote, isServer } from './ui';
 
 const A = api as any;
 const err = (e: any) => String(e?.message || e);
@@ -512,7 +512,9 @@ export const RemoteCard: React.FC<{ s: Settings; set: (p: Partial<Settings>) => 
       {st && <span className={`rm-state ${st.running ? 'on' : st.error ? 'bad' : ''}`}>{st.running ? <><i />运行中{st.sessions ? ` · ${st.sessions} 人在操作` : ''}</> : st.error ? '未启动' : '已关闭'}</span>}
     </div>
     <Toggle on={!!x.remoteOn} onChange={v => { set({ remoteOn: v } as any); if (v && !pw) gen(); }} label="开启远程访问" hint="开启后，之后启动的窗口在被遮挡或最小化时也保持刷新，画面不会卡住" />
-    {isRemote() && <div className="rm-lockednote"><Icon.shield s={14} /> 你正在远程操作。远程访问和公网访问的设置只能在这台电脑上修改，这里的改动不会生效。</div>}
+    {isRemote() && (isServer()
+      ? <div className="rm-lockednote"><Icon.shield s={14} /> 服务器模式：端口、密码和访问范围在服务器的 /etc/ghostbrowser.conf 里改；公网访问（隧道）可以在这里设置。</div>
+      : <div className="rm-lockednote"><Icon.shield s={14} /> 你正在远程操作。远程访问和公网访问的设置只能在这台电脑上修改，这里的改动不会生效。</div>)}
     <div className="grid2">
       <Field label="端口"><input type="number" min={1024} max={65535} value={port} onChange={e => set({ remotePort: +e.target.value || 0 } as any)} /></Field>
       <Field label="访问范围">
@@ -603,7 +605,7 @@ const TunnelPanel: React.FC<{ s: Settings; set: (p: Partial<Settings>) => void; 
         <Field label="版本"><input type="text" readOnly value={`cloudflared ${t.cfVersion || ''}`} /></Field>
       </div>
       {(x.remoteCFToken || cfMode === 'token') && <div className="grid2">
-        <Field label="隧道令牌（Zero Trust → Networks → Tunnels → 安装命令里 --token 后面那串）"><input type="password" value={x.remoteCFToken || ''} onChange={e => set({ remoteCFToken: e.target.value.trim().replace(/^.*--token\s+/, '') } as any)} placeholder="eyJhIjoi…" autoComplete="off" spellCheck={false} /></Field>
+        <Field label="隧道令牌（Zero Trust → Networks → Tunnels → 隧道 → 整行安装命令直接粘贴即可）"><input type="password" value={x.remoteCFToken || ''} onChange={e => { const v = e.target.value.trim(); const m = v.match(/eyJ[A-Za-z0-9_\-=.]{40,}/); set({ remoteCFToken: m ? m[0] : v } as any); }} placeholder="cloudflared.exe service install eyJhIjoi…" autoComplete="off" spellCheck={false} /></Field>
         <Field label={`公网域名（隧道里指向 http://127.0.0.1:${x.remotePort || 25330}）`}><input type="text" value={x.remoteCFHost || ''} onChange={e => set({ remoteCFHost: e.target.value } as any)} placeholder="remote.example.com" spellCheck={false} /></Field>
       </div>}
       {!pending && sv.remoteOn && <div className="tn-act"><button type="button" className="btn sm" onClick={() => call(() => A.TunnelRestart())}><Icon.refresh s={13} /> 重新连接{!x.remoteCFToken ? '（换一个地址）' : ''}</button></div>}

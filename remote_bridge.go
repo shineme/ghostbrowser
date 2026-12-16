@@ -52,6 +52,10 @@ var remoteDeny = map[string]string{
 	"TailscaleServe":          "修改 Tailscale 地址",
 }
 
+// remoteServerOK: host-only methods that server mode (no window, the remote
+// page is the only UI) does allow.
+var remoteServerOK = map[string]bool{"TunnelInstall": true, "TunnelRestart": true, "TailscaleLogin": true, "TailscaleServe": true}
+
 // ---------------- events ----------------
 
 type remoteEvt struct {
@@ -67,7 +71,7 @@ var remoteSubs = struct {
 // emitEvent replaces wruntime.EventsEmit everywhere: the desktop window
 // gets it as before, and every remote 管理后台 tab gets a copy.
 func emitEvent(ctx context.Context, name string, data ...any) {
-	if ctx != nil {
+	if ctx != nil && !headless {
 		wruntime.EventsEmit(ctx, name, data...)
 	}
 	remoteSubs.Lock()
@@ -140,7 +144,7 @@ var errType = reflect.TypeOf((*error)(nil)).Elem()
 // remoteInvoke calls App.<name>(args...) the way Wails does: JSON in, the
 // first non-error result out, a returned error as the failure.
 func remoteInvoke(app *App, name string, args []json.RawMessage) (any, error) {
-	if why, bad := remoteDeny[name]; bad {
+	if why, bad := remoteDeny[name]; bad && !(headless && remoteServerOK[name]) {
 		return nil, fmt.Errorf("远程访问不支持「%s」，请在这台电脑上操作", why)
 	}
 	if name == "" || strings.ToLower(name[:1]) == name[:1] {
@@ -170,7 +174,9 @@ func remoteInvoke(app *App, name string, args []json.RawMessage) (any, error) {
 		s := in[0].Interface().(Settings)
 		cur := app.store.GetSettings()
 		s.RemoteOn, s.RemotePort, s.RemotePass, s.RemoteScope = cur.RemoteOn, cur.RemotePort, cur.RemotePass, cur.RemoteScope
-		s.RemoteTunnel, s.RemoteCFToken, s.RemoteCFHost, s.RemoteGHMirror = cur.RemoteTunnel, cur.RemoteCFToken, cur.RemoteCFHost, cur.RemoteGHMirror
+		if !headless { // server mode: this page is the only UI, so the tunnel is set here
+			s.RemoteTunnel, s.RemoteCFToken, s.RemoteCFHost, s.RemoteGHMirror = cur.RemoteTunnel, cur.RemoteCFToken, cur.RemoteCFHost, cur.RemoteGHMirror
+		}
 		in[0] = reflect.ValueOf(s)
 	}
 	out := m.Call(in)
@@ -278,6 +284,9 @@ func (r *remoteServer) handleAsset(w http.ResponseWriter, req *http.Request) {
 func (r *remoteServer) handleBridge(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	if headless {
+		_, _ = io.WriteString(w, "window.__GB_SERVER__ = true;\n")
+	}
 	_, _ = io.WriteString(w, remoteBridgeJS)
 }
 

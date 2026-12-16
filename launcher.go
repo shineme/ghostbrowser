@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 )
 
@@ -87,11 +88,15 @@ func (s *Store) LaunchWith(id string, o LaunchOpts) (*RunState, error) {
 	}
 	var rs *RunState
 	var err error
+	// Server mode on Linux: NexCore and the custom kit are Windows builds, so
+	// every Chromium-family profile runs on the open-source kernel (the stored
+	// kernel choice is left alone for the desktop copies).
+	openOnly := headless && runtime.GOOS != "windows"
 	if p.useFirefox() {
 		rs, err = s.launchFirefox(p, s.GetSettings())
-	} else if p.useNex() {
+	} else if p.useNex() && !openOnly {
 		rs, err = s.launchNex(p, s.GetSettings())
-	} else if p.useChromium() {
+	} else if p.useChromium() || openOnly {
 		rs, err = s.launchChromium(p, s.GetSettings())
 	} else {
 		rs, err = s.launchUndetectable(p, s.GetSettings())

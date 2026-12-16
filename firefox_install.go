@@ -54,6 +54,9 @@ func firefoxProduct(channel string) (string, string) {
 // firefoxBouncerURL is the official download link for one channel.
 func firefoxBouncerURL(channel string) string {
 	prod, _ := firefoxProduct(channel)
+	if runtime.GOOS == "linux" {
+		return firefoxDownloadBase + "?product=" + prod + "&os=linux64&lang=zh-CN"
+	}
 	return firefoxDownloadBase + "?product=" + prod + "&os=win64&lang=zh-CN"
 }
 
@@ -85,7 +88,7 @@ func firefoxHTTPClient() *http.Client {
 	return c
 }
 
-var ffRelPath = regexp.MustCompile(`/pub/firefox/releases/([^/]+)/(win64/[^/]+/[^/]+\.exe)$`)
+var ffRelPath = regexp.MustCompile(`/pub/firefox/releases/([^/]+)/(win64/[^/]+/[^/]+\.exe|linux-x86_64/[^/]+/[^/]+\.tar\.(?:xz|bz2))$`)
 
 // resolveFirefox follows the bouncer to the real installer URL and returns it
 // with its version and the path used in SHA512SUMS.
@@ -152,8 +155,18 @@ func fileSHA512(p string) (string, error) {
 
 // runFirefoxInstaller runs Mozilla's full installer silently into dir.
 func runFirefoxInstaller(ctx context.Context, setup, dir string) error {
+	if runtime.GOOS == "linux" && strings.Contains(setup, ".tar.") {
+		// Linux: Mozilla's official tarball, unpacked into dir (dir/firefox/firefox)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		if out, err := exec.CommandContext(ctx, "tar", "-xf", setup, "-C", dir).CombinedOutput(); err != nil {
+			return fmt.Errorf("解压失败：%v %s", err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
 	if runtime.GOOS != "windows" {
-		return errors.New("一键安装 Firefox 仅支持 Windows；其他系统请用系统的软件包管理器安装")
+		return errors.New("一键安装 Firefox 仅支持 Windows 和 Linux；macOS 请从 Mozilla 官网安装")
 	}
 	cmd := exec.CommandContext(ctx, setup, "/S", "/InstallDirectoryPath="+dir,
 		"/DesktopShortcut=false", "/StartMenuShortcut=false", "/TaskbarShortcut=false",
@@ -261,8 +274,11 @@ func firefoxInstallRun(ctx context.Context, k *kernelInstaller, channel string) 
 		return "", err
 	}
 	exe := filepath.Join(dir, "firefox.exe")
+	if strings.Contains(sumPath, ".tar.") { // Linux tarball
+		exe = filepath.Join(dir, "firefox", "firefox")
+	}
 	if fi, err := os.Stat(exe); err != nil || fi.Size() == 0 {
-		return "", errors.New("安装后没有找到 firefox.exe")
+		return "", errors.New("安装后没有找到 " + filepath.Base(exe))
 	}
 	_ = os.Remove(setup)
 	ffVerCache.Delete(exe)

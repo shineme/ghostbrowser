@@ -503,7 +503,7 @@ func (t *tunnelMgr) installTailscale() error {
 var cfURLRe = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
 
 func cfKeyOf(st Settings) string {
-	return fmt.Sprintf("%d|%s", remotePortOf(st), strings.TrimSpace(st.RemoteCFToken))
+	return fmt.Sprintf("%d|%s", remotePortOf(st), cfTokenOf(st.RemoteCFToken))
 }
 
 func (t *tunnelMgr) startCF() error {
@@ -526,7 +526,7 @@ func (t *tunnelMgr) startCF() error {
 		_ = old.Process.Kill()
 	}
 	args := []string{"tunnel", "--no-autoupdate", "--protocol", "http2"}
-	tok := strings.TrimSpace(st.RemoteCFToken)
+	tok := cfTokenOf(st.RemoteCFToken)
 	if tok != "" {
 		args = append(args, "run", "--token", tok)
 	} else {
@@ -666,7 +666,7 @@ func (t *tunnelMgr) tsUp(ctx context.Context) error {
 			t.logf("请在打开的网页里登录 Tailscale")
 			t.mu.Unlock()
 			t.setBusy("请在浏览器里完成 Tailscale 登录…", 0)
-			if ctx != nil {
+			if ctx != nil && !headless {
 				wruntime.BrowserOpenURL(ctx, u)
 			}
 		}
@@ -710,7 +710,9 @@ func (t *tunnelMgr) tsServe(ctx context.Context, on bool) error {
 	out, err := runQuiet(40*time.Second, bin, "serve", "--bg", "--yes", fmt.Sprintf("http://127.0.0.1:%d", port))
 	if err != nil || strings.Contains(out, "not enabled") || strings.Contains(out, "enable") && strings.Contains(out, "login.tailscale.com") {
 		if u := tsURLRe.FindString(out); u != "" && ctx != nil {
-			wruntime.BrowserOpenURL(ctx, u)
+			if !headless {
+				wruntime.BrowserOpenURL(ctx, u)
+			}
 			return t.fail(errors.New("你的 Tailscale 网络还没开启 HTTPS：已打开网页，点「启用」后再试一次"))
 		}
 		return t.fail(fmt.Errorf("开启失败：%s", strings.TrimSpace(out)))
@@ -783,4 +785,18 @@ func cfTrim(s string) string {
 		s = string([]rune(s)[:160]) + "…"
 	}
 	return s
+}
+
+// cfTokenOf accepts either the bare tunnel token or the whole command the
+// Cloudflare dashboard shows ("cloudflared.exe service install eyJ...",
+// "cloudflared tunnel run --token eyJ..."), and returns the token alone.
+func cfTokenOf(raw string) string {
+	raw = strings.TrimSpace(raw)
+	for _, f := range strings.Fields(raw) {
+		f = strings.Trim(f, "\"'`")
+		if strings.HasPrefix(f, "eyJ") && len(f) > 40 {
+			return f
+		}
+	}
+	return raw
 }

@@ -387,7 +387,7 @@ type remoteRow struct {
 func (r *remoteServer) handleList(w http.ResponseWriter, req *http.Request) {
 	out := []remoteRow{}
 	for _, rs := range runReg.list() {
-		row := remoteRow{ID: rs.ProfileID, Kernel: rs.Kernel, Started: rs.Started, OK: rs.Kernel != "firefox" && rs.DebugPort != 0}
+		row := remoteRow{ID: rs.ProfileID, Kernel: rs.Kernel, Started: rs.Started, OK: rs.DebugPort != 0 && (rs.Kernel != "firefox" || getFirefoxRun(rs.ProfileID) != nil)}
 		if p, ok := r.store.GetProfile(rs.ProfileID); ok {
 			row.Name, row.OS, row.Group = p.Name, p.Fingerprint.OS, p.Group
 		}
@@ -399,16 +399,22 @@ func (r *remoteServer) handleList(w http.ResponseWriter, req *http.Request) {
 
 func (r *remoteServer) handleThumb(w http.ResponseWriter, req *http.Request) {
 	rs, ok := runReg.get(req.URL.Query().Get("id"))
-	if !ok || rs.DebugPort == 0 || rs.Kernel == "firefox" {
+	if !ok || rs.DebugPort == 0 {
 		http.Error(w, "not running", 404)
 		return
 	}
-	ws, _, _, err := activePage(rs.DebugPort)
-	if err != nil {
-		http.Error(w, err.Error(), 404)
-		return
+	var data string
+	var err error
+	if rs.Kernel == "firefox" {
+		data, err = ffThumb(rs.ProfileID, 40)
+	} else {
+		var ws string
+		if ws, _, _, err = activePage(rs.DebugPort); err != nil {
+			http.Error(w, err.Error(), 404)
+			return
+		}
+		data, err = liveCapture(ws, 40)
 	}
-	data, err := liveCapture(ws, 40)
 	if err != nil {
 		http.Error(w, err.Error(), 504)
 		return

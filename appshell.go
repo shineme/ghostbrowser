@@ -86,6 +86,10 @@ func (t appTray) QuitApp() { t.a.quitApp() }
 
 // quitApp is a real quit: OnShutdown then stops profiles and drains sync.
 func (a *App) quitApp() {
+	if headless {
+		serverQuit()
+		return
+	}
 	appQuitting.Store(true)
 	wruntime.Quit(a.ctx)
 }

@@ -802,6 +802,9 @@ func pageScript(fp Fingerprint, px *Proxy) string {
 		"sv": fp.SpeechVoices, "gpu": fp.WebGPU, "ps": fp.PortScanProtection, "wl": whitelistJS(fp.ScanWhitelist), "bv": fp.BlockVideo,
 		"mida": fp.MediaIDAlias, "plat": fp.Platform,
 	}
+	if gp, gx := softGLLimits(fp.WebGLRenderer); gp != nil {
+		cfg["gp"], cfg["gx"] = gp, gx
+	}
 	if blk := blockedFonts(fp.Fonts); len(blk) > 0 {
 		cfg["fblk"], cfg["fe"] = blk, emptyFontB64
 	}
@@ -920,13 +923,19 @@ const fakeProto = (P, props) => { for (const k of props) getter(P, k, function (
 const mkFake = (P, vals) => { const o = Object.create(P); fakes.set(o, vals); return o; };
 
 // WebGL
-const glc = new WeakSet();
+const glc = new WeakSet(), twoD = new WeakMap();
 if (self.HTMLCanvasElement) wrap(HTMLCanvasElement.prototype, "getContext", function (orig, a) {
   const t = String(a[0]);
   const gl = t === "webgl" || t === "webgl2" || t === "experimental-webgl";
   if (gl && C.wm === "off") return null;
   const r = orig.apply(this, a);
   if (gl && r) glc.add(this);
+  if (t === "2d" && r) twoD.set(this, r);
+  return r;
+});
+if (self.OffscreenCanvas && C.cm === "noise") wrap(OffscreenCanvas.prototype, "getContext", function (orig, a) {
+  const r = orig.apply(this, a);
+  if (String(a[0]) === "2d" && r) twoD.set(this, r);
   return r;
 });
 if (C.wm === "off" && self.OffscreenCanvas) wrap(OffscreenCanvas.prototype, "getContext", function (orig, a) {
@@ -935,10 +944,29 @@ if (C.wm === "off" && self.OffscreenCanvas) wrap(OffscreenCanvas.prototype, "get
 for (const P of [self.WebGLRenderingContext, self.WebGL2RenderingContext]) {
   if (!P) continue;
   wrap(P.prototype, "getParameter", function (orig, a) {
-    if (a[0] === 37445 && C.gv) return C.gv;
-    if (a[0] === 37446 && C.gr) return C.gr;
+    // The native call still runs so the GPU strings cost what they cost
+    // natively: checkers time thousands of reads, and an instant cached
+    // answer (>100 reads/ms) gives the override away.
+    if (a[0] === 37445 && C.gv) { orig.apply(this, a); return C.gv; }
+    if (a[0] === 37446 && C.gr) { orig.apply(this, a); return C.gr; }
+    // gp: limits of the GPU the fingerprint claims, used where the real
+    // renderer is a software one (server mode, SwiftShader).
+    if (C.gp && C.gp[a[0]] !== undefined) {
+      const v = C.gp[a[0]];
+      if (!Array.isArray(v)) return v;
+      const r = orig.apply(this, a);
+      return r instanceof Float32Array ? new Float32Array(v) : new Int32Array(v);
+    }
     return orig.apply(this, a);
   });
+  if (C.gx) {
+    wrap(P.prototype, "getSupportedExtensions", function (orig, a) {
+      const r = orig.apply(this, a); return r ? r.filter(x => !C.gx.includes(x)) : r;
+    });
+    wrap(P.prototype, "getExtension", function (orig, a) {
+      return C.gx.includes(String(a[0])) ? null : orig.apply(this, a);
+    });
+  }
   if (C.wm === "noise") wrap(P.prototype, "readPixels", function (orig, a) {
     const r = orig.apply(this, a); const px = a[6];
     if (px && px.length) for (let i = H(1, 9) % 31; i < px.length; i += 31) if ((i & 3) !== 3) px[i] = px[i] ^ (H(i, 9) & 1);
@@ -959,13 +987,62 @@ const noiseImg = (img, ox, oy) => {
   }
   return img;
 };
+// noisePut writes the noise into a copy pixel by pixel: only the opaque
+// pixels it changes are put back, so semi-transparent edges never go through
+// a getImageData/putImageData round trip (premultiplied alpha rounds
+// differently on GPU and CPU canvases, and a canvas whose export differs from
+// the same drawing on an OffscreenCanvas reads as tampered).
+const noisePut = (x, get, put, w, h) => {
+  const img = get.call(x, 0, 0, w, h), d = img.data;
+  if (w * h > 1 << 20) { put.call(x, noiseImg(img, 0, 0), 0, 0); return; } // big canvases: one put
+  const px = new ImageData(1, 1), q = px.data;
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    if (d[i + 3] !== 255) continue;
+    const hh = H(p % w, p / w | 0, 7);
+    if (hh % 19) continue;
+    q[0] = d[i]; q[1] = d[i + 1]; q[2] = d[i + 2]; q[3] = 255;
+    q[(hh >>> 8) % 3] ^= 1;
+    put.call(x, px, p % w, p / w | 0);
+  }
+};
+// noiseInPlace puts the noise on the canvas itself just for the export and
+// returns the undo: only opaque pixels change (exact both ways), the rest of
+// the bitmap is never copied, so the export is byte-identical to what Chrome
+// would write for the same drawing anywhere else (an OffscreenCanvas).
+const noiseInPlace = (x, get, put, w, h) => {
+  if (!w || !h || w * h > 1 << 20) return null;
+  const d = get.call(x, 0, 0, w, h).data, undo = [];
+  const px = new ImageData(1, 1), q = px.data;
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+    if (d[i + 3] !== 255) continue;
+    const hh = H(p % w, p / w | 0, 7);
+    if (hh % 19) continue;
+    undo.push(p, d[i], d[i + 1], d[i + 2]);
+    q[0] = d[i]; q[1] = d[i + 1]; q[2] = d[i + 2]; q[3] = 255;
+    q[(hh >>> 8) % 3] ^= 1;
+    put.call(x, px, p % w, p / w | 0);
+  }
+  return () => {
+    for (let k = 0; k < undo.length; k += 4) {
+      q[0] = undo[k + 1]; q[1] = undo[k + 2]; q[2] = undo[k + 3]; q[3] = 255;
+      put.call(x, px, undo[k] % w, undo[k] / w | 0);
+    }
+  };
+};
+const exportNoised = (cv, get, put, orig, a) => {
+  const x = twoD.get(cv); if (!x) return undefined;
+  let undo = null;
+  try { undo = noiseInPlace(x, get, put, cv.width, cv.height); } catch (e) {}
+  if (!undo) return undefined;
+  try { return { r: orig.apply(cv, a) }; } finally { undo(); }
+};
 const copyOf = (cv, noisy) => {
   const w = cv.width, h = cv.height;
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   if (!noisy || !w || !h) return c;
   try {
     const x = c.getContext("2d"); x.drawImage(cv, 0, 0);
-    pid.call(x, noiseImg(gid.call(x, 0, 0, w, h), 0, 0), 0, 0);
+    noisePut(x, gid, pid, w, h);
   } catch (e) { return null; }
   return c;
 };
@@ -977,6 +1054,7 @@ if (self.HTMLCanvasElement && gid) for (const name of ["toDataURL", "toBlob"]) {
     if (!(this instanceof HTMLCanvasElement)) return orig.apply(this, a);
     const m = modeOf(this);
     if (m === "real") return orig.apply(this, a);
+    if (m === "noise") { const e = exportNoised(this, gid, pid, orig, a); if (e) return e.r; }
     let c = null;
     try { c = copyOf(this, m === "noise"); } catch (e) {}
     return orig.apply(c || this, a);
@@ -987,9 +1065,10 @@ const OC2 = self.OffscreenCanvasRenderingContext2D && OffscreenCanvasRenderingCo
 const ogid = OC2 && OC2.getImageData, opid = OC2 && OC2.putImageData;
 if (self.OffscreenCanvas && ogid && C.cm !== "real") wrap(OffscreenCanvas.prototype, "convertToBlob", function (orig, a) {
   if (!(this instanceof OffscreenCanvas)) return orig.apply(this, a);
+  if (C.cm === "noise") { const e = exportNoised(this, ogid, opid, orig, a); if (e) return e.r; }
   try {
     const w = this.width, h = this.height, c = new OffscreenCanvas(w, h);
-    if (C.cm === "noise" && w && h) { const x = c.getContext("2d"); x.drawImage(this, 0, 0); opid.call(x, noiseImg(ogid.call(x, 0, 0, w, h), 0, 0), 0, 0); }
+    if (C.cm === "noise" && w && h) { const x = c.getContext("2d"); x.drawImage(this, 0, 0); noisePut(x, ogid, opid, w, h); }
     return orig.apply(c, a);
   } catch (e) { return orig.apply(this, a); }
 });
@@ -1009,7 +1088,7 @@ if (C.am === "off") {
   const done = new WeakSet(), gcd = AudioBuffer.prototype.getChannelData;
   wrap(AudioBuffer.prototype, "getChannelData", function (orig, a) {
     const d = orig.apply(this, a);
-    if (!done.has(d)) { done.add(d); const ch = a[0] | 0; for (let i = H(ch, 3) % 50; i < d.length; i += 50) d[i] += ((H(i, ch, 3) % 2001) - 1000) * 1e-10; }
+    if (!done.has(d)) { done.add(d); const ch = a[0] | 0; for (let i = H(ch, 3) % 50; i < d.length; i += 50) if (d[i] !== 0) d[i] += ((H(i, ch, 3) % 2001) - 1000) * 1e-10; } // silence stays exact silence
     return d;
   });
   wrap(AudioBuffer.prototype, "copyFromChannel", function (orig, a) {
