@@ -503,7 +503,7 @@ func (t *tunnelMgr) installTailscale() error {
 var cfURLRe = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
 
 func cfKeyOf(st Settings) string {
-	return fmt.Sprintf("%d|%s", remotePortOf(st), strings.TrimSpace(st.RemoteCFToken))
+	return fmt.Sprintf("%d|%s", remotePortOf(st), cfTokenOf(st.RemoteCFToken))
 }
 
 func (t *tunnelMgr) startCF() error {
@@ -526,7 +526,7 @@ func (t *tunnelMgr) startCF() error {
 		_ = old.Process.Kill()
 	}
 	args := []string{"tunnel", "--no-autoupdate", "--protocol", "http2"}
-	tok := strings.TrimSpace(st.RemoteCFToken)
+	tok := cfTokenOf(st.RemoteCFToken)
 	if tok != "" {
 		args = append(args, "run", "--token", tok)
 	} else {
@@ -783,4 +783,18 @@ func cfTrim(s string) string {
 		s = string([]rune(s)[:160]) + "…"
 	}
 	return s
+}
+
+// cfTokenOf accepts either the bare tunnel token or the whole command the
+// Cloudflare dashboard shows ("cloudflared.exe service install eyJ...",
+// "cloudflared tunnel run --token eyJ..."), and returns the token alone.
+func cfTokenOf(raw string) string {
+	raw = strings.TrimSpace(raw)
+	for _, f := range strings.Fields(raw) {
+		f = strings.Trim(f, "\"'`")
+		if strings.HasPrefix(f, "eyJ") && len(f) > 40 {
+			return f
+		}
+	}
+	return raw
 }

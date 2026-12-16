@@ -603,7 +603,7 @@ const TunnelPanel: React.FC<{ s: Settings; set: (p: Partial<Settings>) => void; 
         <Field label="版本"><input type="text" readOnly value={`cloudflared ${t.cfVersion || ''}`} /></Field>
       </div>
       {(x.remoteCFToken || cfMode === 'token') && <div className="grid2">
-        <Field label="隧道令牌（Zero Trust → Networks → Tunnels → 安装命令里 --token 后面那串）"><input type="password" value={x.remoteCFToken || ''} onChange={e => set({ remoteCFToken: e.target.value.trim().replace(/^.*--token\s+/, '') } as any)} placeholder="eyJhIjoi…" autoComplete="off" spellCheck={false} /></Field>
+        <Field label="隧道令牌（Zero Trust → Networks → Tunnels → 隧道 → 整行安装命令直接粘贴即可）"><input type="password" value={x.remoteCFToken || ''} onChange={e => { const v = e.target.value.trim(); const m = v.match(/eyJ[A-Za-z0-9_\-=.]{40,}/); set({ remoteCFToken: m ? m[0] : v } as any); }} placeholder="cloudflared.exe service install eyJhIjoi…" autoComplete="off" spellCheck={false} /></Field>
         <Field label={`公网域名（隧道里指向 http://127.0.0.1:${x.remotePort || 25330}）`}><input type="text" value={x.remoteCFHost || ''} onChange={e => set({ remoteCFHost: e.target.value } as any)} placeholder="remote.example.com" spellCheck={false} /></Field>
       </div>}
       {!pending && sv.remoteOn && <div className="tn-act"><button type="button" className="btn sm" onClick={() => call(() => A.TunnelRestart())}><Icon.refresh s={13} /> 重新连接{!x.remoteCFToken ? '（换一个地址）' : ''}</button></div>}
