@@ -79,6 +79,10 @@ func (a *App) startup(ctx context.Context) {
 	}()
 	go a.proxyHealthLoop()
 	go a.subscriptionLoop() // proxy subscriptions: auto-update (subscription.go)
+	if headless { // server mode: no window, tray, self-updater or link handoff
+		go catalogs.Refresh(a.store.dir, a.store.GetSettings())
+		return
+	}
 	a.appShellStartup()
 	a.linksStartup() // default browser: route queued links once everything is up
 }
@@ -986,7 +990,7 @@ func (a *App) OpenWorkflowFile() (string, error) {
 // arrangeHooks wires the Wails screen API (fallback when the OS work area is
 // unknown) and the syncer's event emitter; done lazily so startup stays untouched.
 func (a *App) arrangeHooks() {
-	if screenHook == nil && a.ctx != nil {
+	if screenHook == nil && a.ctx != nil && !headless {
 		ctx := a.ctx
 		screenHook = func() (Rect, bool) {
 			scr, err := wruntime.ScreenGetAll(ctx)
@@ -1462,7 +1466,11 @@ func (a *App) FirefoxInstallStart(channel string) (KernelProgress, error) {
 func (a *App) FirefoxInstallCancel() { ffInst.Cancel() }
 
 // FirefoxDownloadPage opens Mozilla's official download page in the system browser.
-func (a *App) FirefoxDownloadPage() { wruntime.BrowserOpenURL(a.ctx, firefoxDownloadPage) }
+func (a *App) FirefoxDownloadPage() {
+	if !headless {
+		wruntime.BrowserOpenURL(a.ctx, firefoxDownloadPage)
+	}
+}
 
 // CreateTypedProfilesKernel is CreateTypedProfiles with a kernel choice:
 // "firefox" creates desktop / laptop Firefox environments, anything else

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -36,6 +37,10 @@ func newID() string {
 }
 
 func appDataDir() string {
+	if d := strings.TrimSpace(os.Getenv("GB_DATA")); d != "" && headless { // server mode --data
+		_ = os.MkdirAll(d, 0o755)
+		return d
+	}
 	base, err := os.UserConfigDir()
 	if err != nil {
 		base = "."

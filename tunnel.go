@@ -666,7 +666,7 @@ func (t *tunnelMgr) tsUp(ctx context.Context) error {
 			t.logf("请在打开的网页里登录 Tailscale")
 			t.mu.Unlock()
 			t.setBusy("请在浏览器里完成 Tailscale 登录…", 0)
-			if ctx != nil {
+			if ctx != nil && !headless {
 				wruntime.BrowserOpenURL(ctx, u)
 			}
 		}
@@ -710,7 +710,9 @@ func (t *tunnelMgr) tsServe(ctx context.Context, on bool) error {
 	out, err := runQuiet(40*time.Second, bin, "serve", "--bg", "--yes", fmt.Sprintf("http://127.0.0.1:%d", port))
 	if err != nil || strings.Contains(out, "not enabled") || strings.Contains(out, "enable") && strings.Contains(out, "login.tailscale.com") {
 		if u := tsURLRe.FindString(out); u != "" && ctx != nil {
-			wruntime.BrowserOpenURL(ctx, u)
+			if !headless {
+				wruntime.BrowserOpenURL(ctx, u)
+			}
 			return t.fail(errors.New("你的 Tailscale 网络还没开启 HTTPS：已打开网页，点「启用」后再试一次"))
 		}
 		return t.fail(fmt.Errorf("开启失败：%s", strings.TrimSpace(out)))

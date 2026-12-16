@@ -19,6 +19,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--mcp-stdio" {
 		os.Exit(runMcpStdio())
 	}
+	if isServerArgs(os.Args[1:]) { // Linux VPS: no window, managed from the remote page (server.go)
+		os.Exit(runServer(os.Args[1:]))
+	}
 	handleAfterUpdate(os.Args[1:]) // updater: wait for the previous version to exit
 	// default browser: started by a link click (--open-url / bare URL / file)
 	coldLinks = parseOpenURLArgs(os.Args[1:])

@@ -40,10 +40,11 @@ func remoteFeatures() string {
 }
 
 func remoteFlags() []string {
+	var out []string
 	if remoteActive() {
-		return []string{"--disable-backgrounding-occluded-windows"}
+		out = append(out, "--disable-backgrounding-occluded-windows")
 	}
-	return nil
+	return append(out, serverFlags()...)
 }
 
 func decodeDataURL(s string) ([]byte, error) {

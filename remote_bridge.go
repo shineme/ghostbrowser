@@ -67,7 +67,7 @@ var remoteSubs = struct {
 // emitEvent replaces wruntime.EventsEmit everywhere: the desktop window
 // gets it as before, and every remote 管理后台 tab gets a copy.
 func emitEvent(ctx context.Context, name string, data ...any) {
-	if ctx != nil {
+	if ctx != nil && !headless {
 		wruntime.EventsEmit(ctx, name, data...)
 	}
 	remoteSubs.Lock()
